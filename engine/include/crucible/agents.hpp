@@ -83,6 +83,7 @@ class AgentSim {
   int32_t n_lanes_;
   Occ* occ_;         // n_lanes * (n_ + 1)
   int32_t* occ_n_;   // per lane count
+  uint8_t* lane_used_;  // lanes some simulated agent reads this tick
   int32_t* proj_hint_;  // (n_ + 1) * n_lanes
   AgentState* next_;
 

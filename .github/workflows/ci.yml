@@ -5,19 +5,41 @@ on:
   pull_request:
 
 jobs:
-  engine:
+  build-test:
     runs-on: ubuntu-24.04
+    services:
+      postgres:
+        image: postgres:17
+        env:
+          POSTGRES_PASSWORD: crucible
+          POSTGRES_DB: crucible
+        ports: ["5432:5432"]
+        options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
+    env:
+      CRUCIBLE_DB: postgres://postgres:crucible@localhost:5432/crucible?sslmode=disable
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/setup-go@v5
+        with:
+          go-version-file: go.mod
       - name: deps
         run: sudo apt-get update && sudo apt-get install -y libzstd-dev flatbuffers-compiler libflatbuffers-dev ninja-build
       - name: configure
         run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCRUCIBLE_WITH_ONNX=OFF
-      - name: build
+      - name: build engine
         run: cmake --build build
-      - name: unit tests
+      - name: engine tests
         run: ctest --test-dir build --output-on-failure
-      - name: phase-1 smoke (10 repeated runs, identical fingerprints)
+      - name: go build and test
+        run: |
+          go vet ./...
+          go test ./...
+          go build -o bin/crucible ./orchestrator/cmd/crucible
+      - name: 10 repeated runs, identical fingerprints
         run: |
           ./build/engine/cli/crucible-sim gen-suite --out data/suites/ci-20 --count 20
-          ./build/engine/cli/crucible-sim run --suite-dir data/suites/ci-20 --planner straight --repeat 10 --trace-dir out/traces
+          ./build/engine/cli/crucible-sim run --suite-dir data/suites/ci-20 --planner pdm --repeat 10
+      - name: 200-scenario suite end to end
+        run: |
+          ./build/engine/cli/crucible-sim gen-suite --out data/suites/synthetic-200 --count 200 --seed-base 1000
+          ./bin/crucible run --suite synthetic-200 --planner pdm --workers 4

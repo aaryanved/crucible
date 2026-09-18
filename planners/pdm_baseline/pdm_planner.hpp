@@ -51,7 +51,9 @@ class PdmPlanner final : public sdk::Planner {
   int32_t lane_ = -1, left_ = -1, right_ = -1;
   double lane_width_ = 3.6, ego_d_ = 0.0, path_s0_ = 0.0;
   int n_path_ = 0, n_agents_ = 0, last_choice_ = -1;
-  std::vector<double> path_x_, path_y_, path_h_, path_k_, path_vlim_;
+  std::vector<double> path_x_, path_y_, path_h_, path_k_, path_vlim_, path_sin_, path_cos_;
+  std::vector<char> agent_relevant_;
+  std::vector<int> band_, band_n_;
   std::vector<double> agent_s_, agent_d_;
   std::vector<Proposal> props_;
 

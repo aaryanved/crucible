@@ -3,8 +3,9 @@
     python pipelines/nuplan/convert.py --db-dir data/nuplan/db \
         --map data/nuplan/maps/us-nv-las-vegas-strip.gpkg --out data/suites/nuplan-200 --count 200
 
-Each log is cut into non-overlapping 15 s windows sampled at 10 Hz (every
-other 20 Hz lidar frame). A window is kept if the ego moves at least
+Each log is cut into 15 s windows sampled at 10 Hz (every other 20 Hz lidar
+frame), starting every `--stride` samples (default 10 s, so consecutive
+windows share 5 s). A window is kept if the ego moves at least
 `--min-progress` metres. For each kept window:
 
 * ego log: rear-axle pose, speed and longitudinal acceleration from ego_pose;
@@ -336,6 +337,7 @@ def main() -> None:
     ap.add_argument("--out", required=True)
     ap.add_argument("--count", type=int, default=200)
     ap.add_argument("--min-progress", type=float, default=15.0)
+    ap.add_argument("--stride", type=int, default=100, help="window start spacing in 10 Hz samples")
     args = ap.parse_args()
     os.makedirs(args.out, exist_ok=True)
     nmap = NuplanMap(args.map)
@@ -345,7 +347,7 @@ def main() -> None:
             continue
         con, frames, tracks = load_log(os.path.join(args.db_dir, db))
         log_name = db[:-3]
-        for start in range(0, len(frames) - WINDOW, WINDOW):
+        for start in range(0, len(frames) - WINDOW, args.stride):
             if len(written) >= args.count:
                 break
             win = frames[start:start + WINDOW]

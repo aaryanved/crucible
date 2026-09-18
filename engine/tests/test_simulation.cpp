@@ -123,3 +123,33 @@ TEST(Scenario, RejectsCorruptPack) {
   bytes.resize(bytes.size() / 3);
   EXPECT_THROW(parse_scenario(bytes.data(), bytes.size(), "corrupt"), std::runtime_error);
 }
+
+// Phase 2 acceptance: a 200-scenario suite with the PDM planner produces
+// identical metrics and fingerprints on a repeated run.
+TEST(Suite, Pdm200ScenarioSuiteIsStable) {
+  planners::InProcessEndpoint ep("pdm");
+  SimConfig cfg;
+  const auto& cats = synth::categories();
+  std::vector<std::vector<uint8_t>> packs;
+  std::vector<std::string> paths;
+  for (int i = 0; i < 200; ++i) {
+    // PDM loads the pack from disk in reset(), so write it out.
+    std::string id;
+    auto bytes = synth::generate(cats[static_cast<size_t>(i) % cats.size()], 5000 + static_cast<uint64_t>(i), &id);
+    const std::string path = ::testing::TempDir() + id + ".crsc";
+    write_file(path, bytes);
+    paths.push_back(path);
+  }
+  int collisions = 0;
+  for (const auto& p : paths) {
+    const Scenario sc = load_scenario(p);
+    RunResult a = simulate(sc, ep, cfg);
+    RunResult b = simulate(sc, ep, cfg);
+    ASSERT_EQ(a.fingerprint, b.fingerprint) << sc.id;
+    ASSERT_EQ(a.metrics.to_json(), b.metrics.to_json()) << sc.id;
+    EXPECT_EQ(a.fault, "");
+    collisions += a.metrics.collisions > 0;
+  }
+  // Sanity: the reference planner is competent on the synthetic mix.
+  EXPECT_LT(collisions, 30);
+}

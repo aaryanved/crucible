@@ -3,7 +3,9 @@
 // not allocate.
 #pragma once
 
+#include <atomic>
 #include <cstdint>
+#include <memory>
 #include <vector>
 
 #include "crucible/types.hpp"
@@ -48,7 +50,17 @@ class LaneMap {
   // linearly beyond the ends).
   void eval(int32_t lane_id, double s, double d, double& x, double& y, double& heading) const;
 
+  // Exact test: inside any lane corridor.
+  bool drivable_exact(double x, double y) const;
+  // Same answer, answered from a lazily filled 1 m raster: cells whose four
+  // corners and centre agree are resolved without touching geometry; only
+  // cells straddling a corridor boundary fall back to the exact test.
   bool drivable(double x, double y) const;
+  // Lane indices (into lanes()) whose corridor, widened by kCandidateMargin,
+  // touches the grid cell containing (x, y). Sorted ascending, no duplicates.
+  // Returns the count written (at most `cap`); -1 if (x, y) is off the grid.
+  int32_t candidates(double x, double y, int32_t* out, int32_t cap) const;
+  static constexpr double kCandidateMargin = 3.0;
   // Speed limit of the lane containing (x, y); 0 if off-map.
   double speed_limit_at(double x, double y) const;
 
@@ -69,6 +81,12 @@ class LaneMap {
   int32_t nx_ = 0, ny_ = 0;
   std::vector<uint32_t> cell_start_;  // CSR offsets, size nx*ny+1
   std::vector<SegRef> cell_segs_;
+  // Drivable raster: 0 = unknown, 1 = inside, 2 = outside, 3 = boundary.
+  // Atomic bytes so concurrent readers may fill it; the value computed for a
+  // cell is a pure function of the map, so races are benign.
+  double rcell_ = 1.0;
+  int32_t rnx_ = 0, rny_ = 0;
+  std::unique_ptr<std::atomic<uint8_t>[]> raster_;
 
   bool in_segment_corridor(const Lane& l, int32_t seg, double x, double y) const;
 };

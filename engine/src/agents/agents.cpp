@@ -31,6 +31,7 @@ AgentSim::AgentSim(const Scenario& sc, const AgentSimConfig& cfg, Arena& arena) 
   next_ = arena.alloc_array<AgentState>(static_cast<size_t>(n_ > 0 ? n_ : 1));
   occ_ = arena.alloc_array<Occ>(static_cast<size_t>(n_lanes_) * static_cast<size_t>(n_ + 1));
   occ_n_ = arena.alloc_array<int32_t>(static_cast<size_t>(n_lanes_));
+  lane_used_ = arena.alloc_array<uint8_t>(static_cast<size_t>(n_lanes_));
   proj_hint_ = arena.alloc_array<int32_t>(static_cast<size_t>(n_lanes_) * static_cast<size_t>(n_ + 1));
   for (size_t i = 0; i < static_cast<size_t>(n_lanes_) * static_cast<size_t>(n_ + 1); ++i) proj_hint_[i] = -1;
 
@@ -134,8 +135,21 @@ void AgentSim::add_occ(int32_t li, double s, double v, double length, int32_t wh
 }
 
 void AgentSim::build_occupancy(const Box& ego, double ego_v) {
-  for (int32_t li = 0; li < n_lanes_; ++li) occ_n_[li] = 0;
+  for (int32_t li = 0; li < n_lanes_; ++li) { occ_n_[li] = 0; lane_used_[li] = 0; }
   const auto& lanes = sc_.map.lanes();
+  // Occupancy is only consumed by simulated agents' leader and follower
+  // searches, which look at their own lane and its neighbours.
+  for (int32_t i = 0; i < n_; ++i) {
+    const AgentRuntime& ag = a_[i];
+    if (!ag.simulated) continue;
+    const int32_t li = sc_.map.lane_index(ag.lane);
+    if (li < 0) continue;
+    lane_used_[li] = 1;
+    const Lane& l = lanes[static_cast<size_t>(li)];
+    const int32_t nl = sc_.map.lane_index(l.left), nr = sc_.map.lane_index(l.right);
+    if (nl >= 0) lane_used_[nl] = 1;
+    if (nr >= 0) lane_used_[nr] = 1;
+  }
   // Ego and replayed agents: occupancy from projection onto each lane.
   for (int32_t who = -1; who < n_; ++who) {
     double x, y, len, w, v;
@@ -147,7 +161,12 @@ void AgentSim::build_occupancy(const Box& ego, double ego_v) {
       x = ag.st.x; y = ag.st.y; len = ag.length; w = ag.width;
       v = dm::sqrt(ag.st.vx * ag.st.vx + ag.st.vy * ag.st.vy);
     }
-    for (int32_t li = 0; li < n_lanes_; ++li) {
+    // Only lanes registered in this grid cell can be within reach.
+    int32_t cand[64];
+    const int32_t nc = sc_.map.candidates(x, y, cand, 64);
+    for (int32_t ci = 0; ci < nc; ++ci) {
+      const int32_t li = cand[ci];
+      if (!lane_used_[li]) continue;
       const Lane& l = lanes[static_cast<size_t>(li)];
       int32_t& hint = proj_hint_[static_cast<size_t>(who + 1) * static_cast<size_t>(n_lanes_) + static_cast<size_t>(li)];
       const Frenet f = sc_.map.project(l.id, x, y, hint);
@@ -299,7 +318,9 @@ void AgentSim::pose_from_frenet(AgentRuntime& ag, double lateral_rate) {
 
 void AgentSim::step(int64_t k, const Box& ego, double ego_v) {
   const int64_t t_next = (k + 1) * kTickUs;
-  build_occupancy(ego, ego_v);
+  bool any_simulated = false;
+  for (int32_t i = 0; i < n_ && !any_simulated; ++i) any_simulated = a_[i].simulated || a_[i].can_react;
+  if (any_simulated) build_occupancy(ego, ego_v);
 
   for (int32_t i = 0; i < n_; ++i) {
     AgentRuntime& ag = a_[i];

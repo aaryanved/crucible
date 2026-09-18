@@ -75,6 +75,11 @@ PdmPlanner::PdmPlanner(PdmConfig cfg) : cfg_(cfg) {
   path_h_.resize(kMaxPath);
   path_k_.resize(kMaxPath);
   path_vlim_.resize(kMaxPath);
+  path_sin_.resize(kMaxPath);
+  path_cos_.resize(kMaxPath);
+  agent_relevant_.resize(sdk::kMaxAgents);
+  band_.resize(static_cast<size_t>(kHorizon + 1) * sdk::kMaxAgents);
+  band_n_.resize(kHorizon + 1);
   agent_s_.resize(static_cast<size_t>(sdk::kMaxAgents) * (kHorizon + 1));
   agent_d_.resize(static_cast<size_t>(sdk::kMaxAgents) * (kHorizon + 1));
   props_.resize(kMaxProposals);
@@ -113,6 +118,7 @@ void PdmPlanner::build_path(const sdk::Observation& obs) {
     path_x_[n_path_] = x;
     path_y_[n_path_] = y;
     path_h_[n_path_] = h;
+    dm::sincos(h, path_sin_[n_path_], path_cos_[n_path_]);
     path_vlim_[n_path_] = l->speed_limit;
     ++n_path_;
     s += kPathDs;
@@ -169,10 +175,25 @@ double PdmPlanner::vlim_at(double s) const {
   return path_vlim_[i];
 }
 
-// Project a point onto the reference path, searching a window around `hint`.
+// Project a point onto the reference path, searching a window around `hint`
+// (or coarse-to-fine over the whole path without one).
 void PdmPlanner::project(double x, double y, int& hint, double& s, double& d) const {
-  int lo = hint < 0 ? 0 : std::max(0, hint - 30);
-  int hi = hint < 0 ? n_path_ - 1 : std::min(n_path_ - 1, hint + 30);
+  int lo, hi;
+  if (hint < 0) {
+    double best = 1e300;
+    int bi = 0;
+    for (int i = 0; i < n_path_; i += 8) {
+      const double dx = x - path_x_[i], dy = y - path_y_[i];
+      const double q = dx * dx + dy * dy;
+      if (q < best) { best = q; bi = i; }
+    }
+    lo = std::max(0, bi - 8);
+    hi = std::min(n_path_ - 1, bi + 8);
+  } else {
+    // Consecutive forecast steps move an agent at most a few path points.
+    lo = std::max(0, hint - 8);
+    hi = std::min(n_path_ - 1, hint + 8);
+  }
   double best = 1e300;
   int bi = lo;
   for (int i = lo; i <= hi; ++i) {
@@ -181,18 +202,24 @@ void PdmPlanner::project(double x, double y, int& hint, double& s, double& d) co
     if (q < best) { best = q; bi = i; }
   }
   hint = bi;
-  double sh, ch;
-  dm::sincos(path_h_[bi], sh, ch);
+  const double sh = path_sin_[bi], ch = path_cos_[bi];
   const double dx = x - path_x_[bi], dy = y - path_y_[bi];
   s = static_cast<double>(bi) * kPathDs + dx * ch + dy * sh;
   d = -dx * sh + dy * ch;
 }
 
 // Constant-velocity forecasts of every observed agent, in path coordinates.
+// Agents that cannot come within reach of the ego inside the horizon are
+// marked irrelevant and skipped by rollouts and scoring.
 void PdmPlanner::forecast_agents(const sdk::Observation& obs) {
   n_agents_ = obs.num_agents;
+  const double horizon = kHorizon * kStep;
   for (int a = 0; a < n_agents_; ++a) {
     const sdk::AgentObs& ag = obs.agents[a];
+    const double dx = ag.x - obs.ego.x, dy = ag.y - obs.ego.y;
+    const double reach = (obs.ego.v + dm::sqrt(ag.vx * ag.vx + ag.vy * ag.vy) + 3.0) * horizon + 15.0;
+    agent_relevant_[static_cast<size_t>(a)] = dx * dx + dy * dy <= reach * reach;
+    if (!agent_relevant_[static_cast<size_t>(a)]) continue;
     int hint = -1;
     for (int k = 0; k <= kHorizon; ++k) {
       const double t = k * kStep;
@@ -201,6 +228,17 @@ void PdmPlanner::forecast_agents(const sdk::Observation& obs) {
       agent_s_[static_cast<size_t>(a) * (kHorizon + 1) + k] = s;
       agent_d_[static_cast<size_t>(a) * (kHorizon + 1) + k] = d;
     }
+  }
+  // Per step, the agents inside the lateral band any proposal can occupy.
+  const double band = lane_width_ + 1.5 + ego_width_ * 0.5 + 2.5 + dm::abs(ego_d_);
+  for (int k = 0; k <= kHorizon; ++k) {
+    int n = 0;
+    for (int a = 0; a < n_agents_; ++a) {
+      if (!agent_relevant_[static_cast<size_t>(a)]) continue;
+      if (dm::abs(agent_d_[static_cast<size_t>(a) * (kHorizon + 1) + k]) > band + obs.agents[a].width * 0.5) continue;
+      band_[static_cast<size_t>(k) * sdk::kMaxAgents + static_cast<size_t>(n++)] = a;
+    }
+    band_n_[static_cast<size_t>(k)] = n;
   }
 }
 
@@ -232,7 +270,9 @@ void PdmPlanner::rollout(const sdk::Observation& obs, Proposal& p) const {
     // Leader: nearest forecast agent ahead within our lateral corridor.
     double gap = 1e9, lead_v = 0.0;
     bool has = false;
-    for (int ai = 0; ai < n_agents_; ++ai) {
+    const int nb = band_n_[static_cast<size_t>(k)];
+    for (int bi = 0; bi < nb; ++bi) {
+      const int ai = band_[static_cast<size_t>(k) * sdk::kMaxAgents + static_cast<size_t>(bi)];
       const double as = agent_s_[static_cast<size_t>(ai) * (kHorizon + 1) + k];
       const double ad = agent_d_[static_cast<size_t>(ai) * (kHorizon + 1) + k];
       const sdk::AgentObs& ag = obs.agents[ai];
@@ -290,6 +330,7 @@ void PdmPlanner::score(const sdk::Observation& obs, Proposal& p) const {
           if (!map.drivable(xs[c], ys[c])) p.offroad = true;
       }
       for (int ai = 0; ai < n_agents_; ++ai) {
+        if (!agent_relevant_[static_cast<size_t>(ai)]) continue;
         const sdk::AgentObs& ag = obs.agents[ai];
         const double ax = ag.x + ag.vx * t, ay = ag.y + ag.vy * t;
         const double dx = ax - eb.cx, dy = ay - eb.cy;

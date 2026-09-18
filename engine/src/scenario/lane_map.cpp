@@ -48,7 +48,7 @@ void LaneMap::finalize(double cell_size) {
   std::vector<std::vector<SegRef>> tmp(static_cast<size_t>(nx_) * static_cast<size_t>(ny_));
   for (size_t li = 0; li < lanes_.size(); ++li) {
     const Lane& l = lanes_[li];
-    const double m = l.width * 0.5 + 0.5;
+    const double m = l.width * 0.5 + kCandidateMargin;
     for (size_t i = 0; i + 1 < l.pts.size(); ++i) {
       const double x0 = dm::min(l.pts[i].x, l.pts[i + 1].x) - m;
       const double x1 = dm::max(l.pts[i].x, l.pts[i + 1].x) + m;
@@ -69,6 +69,12 @@ void LaneMap::finalize(double cell_size) {
   cell_segs_.clear();
   cell_segs_.reserve(cell_start_.back());
   for (auto& v : tmp) cell_segs_.insert(cell_segs_.end(), v.begin(), v.end());
+
+  rnx_ = static_cast<int32_t>((max_x_ - min_x_) / rcell_) + 1;
+  rny_ = static_cast<int32_t>((max_y_ - min_y_) / rcell_) + 1;
+  const size_t rn = static_cast<size_t>(rnx_) * static_cast<size_t>(rny_);
+  raster_ = std::make_unique<std::atomic<uint8_t>[]>(rn);
+  for (size_t i = 0; i < rn; ++i) raster_[i].store(0, std::memory_order_relaxed);
 }
 
 const Lane* LaneMap::lane(int32_t id) const {
@@ -122,10 +128,38 @@ Frenet LaneMap::project(int32_t lane_id, double x, double y, int32_t hint) const
   return f;
 }
 
+int32_t LaneMap::candidates(double x, double y, int32_t* out, int32_t cap) const {
+  if (x < min_x_ || y < min_y_ || x > max_x_ || y > max_y_) return -1;
+  const size_t cx = static_cast<size_t>((x - min_x_) / cell_);
+  const size_t cy = static_cast<size_t>((y - min_y_) / cell_);
+  if (cx >= static_cast<size_t>(nx_) || cy >= static_cast<size_t>(ny_)) return -1;
+  const size_t c = cy * static_cast<size_t>(nx_) + cx;
+  int32_t n = 0;
+  for (uint32_t k = cell_start_[c]; k < cell_start_[c + 1]; ++k) {
+    const int32_t li = cell_segs_[k].lane_idx;
+    // Consecutive segments usually belong to the same lane: cheap check
+    // first, then a full duplicate scan; insertion keeps the output sorted.
+    if (n > 0 && out[n - 1] == li) continue;
+    int32_t j = n;
+    bool dup = false;
+    for (int32_t q = 0; q < n; ++q) if (out[q] == li) { dup = true; break; }
+    if (dup) continue;
+    if (n == cap) break;
+    while (j > 0 && out[j - 1] > li) { out[j] = out[j - 1]; --j; }
+    out[j] = li;
+    ++n;
+  }
+  return n;
+}
+
 Frenet LaneMap::nearest(double x, double y, double heading_hint, bool use_heading) const {
   Frenet best;
   double best_cost = 1e300;
-  for (const Lane& l : lanes_) {  // lanes_ is sorted by id
+  int32_t cand[64];
+  const int32_t nc = candidates(x, y, cand, 64);
+  const int32_t count = nc > 0 ? nc : static_cast<int32_t>(lanes_.size());
+  for (int32_t ci = 0; ci < count; ++ci) {
+    const Lane& l = lanes_[static_cast<size_t>(nc > 0 ? cand[ci] : ci)];  // ascending id order either way
     Frenet f = project(l.id, x, y);
     double cost = dm::abs(f.d);
     if (f.s < 0.0) cost += -f.s;
@@ -177,6 +211,27 @@ bool LaneMap::in_segment_corridor(const Lane& l, int32_t seg, double x, double y
 }
 
 bool LaneMap::drivable(double x, double y) const {
+  if (x < min_x_ || y < min_y_ || x > max_x_ || y > max_y_) return false;
+  const int32_t rx = static_cast<int32_t>((x - min_x_) / rcell_);
+  const int32_t ry = static_cast<int32_t>((y - min_y_) / rcell_);
+  if (rx >= rnx_ || ry >= rny_) return false;
+  std::atomic<uint8_t>& cell = raster_[static_cast<size_t>(ry) * static_cast<size_t>(rnx_) + static_cast<size_t>(rx)];
+  uint8_t st = cell.load(std::memory_order_relaxed);
+  if (st == 0) {
+    const double x0 = min_x_ + rx * rcell_, y0 = min_y_ + ry * rcell_;
+    const bool c[5] = {drivable_exact(x0, y0), drivable_exact(x0 + rcell_, y0), drivable_exact(x0, y0 + rcell_),
+                       drivable_exact(x0 + rcell_, y0 + rcell_), drivable_exact(x0 + 0.5 * rcell_, y0 + 0.5 * rcell_)};
+    const bool all_in = c[0] && c[1] && c[2] && c[3] && c[4];
+    const bool all_out = !c[0] && !c[1] && !c[2] && !c[3] && !c[4];
+    st = all_in ? 1 : (all_out ? 2 : 3);
+    cell.store(st, std::memory_order_relaxed);
+  }
+  if (st == 1) return true;
+  if (st == 2) return false;
+  return drivable_exact(x, y);
+}
+
+bool LaneMap::drivable_exact(double x, double y) const {
   if (x < min_x_ || y < min_y_ || x > max_x_ || y > max_y_) return false;
   const size_t cx = static_cast<size_t>((x - min_x_) / cell_);
   const size_t cy = static_cast<size_t>((y - min_y_) / cell_);
