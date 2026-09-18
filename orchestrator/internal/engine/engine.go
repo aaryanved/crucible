@@ -50,27 +50,27 @@ type Result struct {
 
 // Metrics is the typed view of Result.Metrics.
 type Metrics struct {
-	Collisions                int       `json:"collisions"`
-	AtFaultCollisions         int       `json:"at_fault_collisions"`
-	FirstCollisionS           float64   `json:"first_collision_s"`
-	MinTTCS                   float64   `json:"min_ttc_s"`
-	TTCViolationFraction      float64   `json:"ttc_violation_fraction"`
-	DrivableViolationFraction float64   `json:"drivable_violation_fraction"`
-	EgoProgressM              float64   `json:"ego_progress_m"`
-	ExpertProgressM           float64   `json:"expert_progress_m"`
-	ProgressRatio             float64   `json:"progress_ratio"`
-	MaxAbsJerk                float64   `json:"max_abs_jerk"`
-	MaxAbsLatAccel            float64   `json:"max_abs_lat_accel"`
-	MaxAbsYawRate             float64   `json:"max_abs_yaw_rate"`
-	ComfortViolationFraction  float64   `json:"comfort_violation_fraction"`
-	SpeedingFraction          float64   `json:"speeding_fraction"`
-	MaxOverspeed              float64   `json:"max_overspeed"`
-	PlanCycles                int       `json:"plan_cycles"`
-	DeadlineMisses            int       `json:"deadline_misses"`
-	DeadlineMissRate          float64   `json:"deadline_miss_rate"`
-	StaleDecisionFraction     float64   `json:"stale_decision_fraction"`
-	SimSeconds                float64   `json:"sim_seconds"`
-	TTCHist                   []int     `json:"ttc_hist"`
+	Collisions                int     `json:"collisions"`
+	AtFaultCollisions         int     `json:"at_fault_collisions"`
+	FirstCollisionS           float64 `json:"first_collision_s"`
+	MinTTCS                   float64 `json:"min_ttc_s"`
+	TTCViolationFraction      float64 `json:"ttc_violation_fraction"`
+	DrivableViolationFraction float64 `json:"drivable_violation_fraction"`
+	EgoProgressM              float64 `json:"ego_progress_m"`
+	ExpertProgressM           float64 `json:"expert_progress_m"`
+	ProgressRatio             float64 `json:"progress_ratio"`
+	MaxAbsJerk                float64 `json:"max_abs_jerk"`
+	MaxAbsLatAccel            float64 `json:"max_abs_lat_accel"`
+	MaxAbsYawRate             float64 `json:"max_abs_yaw_rate"`
+	ComfortViolationFraction  float64 `json:"comfort_violation_fraction"`
+	SpeedingFraction          float64 `json:"speeding_fraction"`
+	MaxOverspeed              float64 `json:"max_overspeed"`
+	PlanCycles                int     `json:"plan_cycles"`
+	DeadlineMisses            int     `json:"deadline_misses"`
+	DeadlineMissRate          float64 `json:"deadline_miss_rate"`
+	StaleDecisionFraction     float64 `json:"stale_decision_fraction"`
+	SimSeconds                float64 `json:"sim_seconds"`
+	TTCHist                   []int   `json:"ttc_hist"`
 }
 
 func (r *Result) Typed() (Metrics, error) {

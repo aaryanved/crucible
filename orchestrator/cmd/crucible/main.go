@@ -78,11 +78,11 @@ func openStore(ctx context.Context) (*store.Store, error) {
 // runFlags are shared by run, compare and bisect.
 type runFlags struct {
 	suite, planner, policy, label, traceDir string
-	budgetMS, periodMS                       int64
-	seed                                     uint64
-	workers                                  int
-	noReactive, noDB, noCache                bool
-	traceSample                              float64
+	budgetMS, periodMS                      int64
+	seed                                    uint64
+	workers                                 int
+	noReactive, noDB, noCache               bool
+	traceSample                             float64
 }
 
 func (f *runFlags) register(fs *flag.FlagSet) {
