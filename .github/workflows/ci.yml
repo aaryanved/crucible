@@ -17,6 +17,9 @@ jobs:
         options: --health-cmd pg_isready --health-interval 5s --health-timeout 5s --health-retries 10
     env:
       CRUCIBLE_DB: postgres://postgres:crucible@localhost:5432/crucible?sslmode=disable
+      CRUCIBLE_PG_USER: postgres
+      CRUCIBLE_PG_PASSWORD: crucible
+      CRUCIBLE_SIM: ${{ github.workspace }}/build/bin/crucible-sim
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-go@v5
@@ -30,10 +33,10 @@ jobs:
         run: cmake --build build
       - name: engine tests
         run: ctest --test-dir build --output-on-failure
-      - name: go build and test
+      - name: go build and test (includes chaos and failure-mode tests)
         run: |
           go vet ./...
-          go test ./...
+          go test -count=1 -timeout 15m ./...
           go build -o bin/crucible ./orchestrator/cmd/crucible
       - name: 10 repeated runs, identical fingerprints
         run: |

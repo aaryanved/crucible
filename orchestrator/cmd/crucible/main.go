@@ -14,6 +14,7 @@ import (
 	"runtime"
 	"syscall"
 	"text/tabwriter"
+	"time"
 
 	"github.com/aaryanved/crucible/orchestrator/internal/cache"
 	"github.com/aaryanved/crucible/orchestrator/internal/report"
@@ -131,7 +132,16 @@ func init() {
 		fs := flag.NewFlagSet("run", flag.ExitOnError)
 		var f runFlags
 		f.register(fs)
+		distributed := fs.Bool("distributed", false, "fan out through JetStream to `crucible worker` processes")
+		natsURL := fs.String("nats", envOr("CRUCIBLE_NATS", "nats://127.0.0.1:4222"), "NATS URL (distributed)")
+		objURL := fs.String("objects", envOr("CRUCIBLE_OBJECTS", "file://data/objects"), "object store URL (distributed)")
+		spoolDir := fs.String("spool-dir", envOr("CRUCIBLE_RESULT_SPOOL", "data/result-spool"), "results spool for Postgres outages")
+		isolation := fs.String("isolation", "", "planner isolation on workers: inproc | process")
+		timeout := fs.Duration("timeout", time.Hour, "distributed run time limit")
 		_ = fs.Parse(args)
+		if *distributed {
+			return runDistributed(ctx, &f, *natsURL, *objURL, *spoolDir, *isolation, *timeout)
+		}
 		var st *store.Store
 		if !f.noDB {
 			var err error

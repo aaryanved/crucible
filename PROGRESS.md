@@ -37,11 +37,24 @@ Phases 1 and 2 complete. Next: Phase 3 (compute in the loop).
   suite digest for synthetic-200 and nuplan-200. determinism.yml workflow
   with a canary that must fail on a nondeterministic planner.
 
+### Phase 4: distribution (done)
+- JetStream work queue with lease/heartbeat/redelivery; results stream back to
+  the orchestrator, which batch-writes idempotently and spools to disk while
+  Postgres is down. Content-addressed packs in object storage (FS / S3/R2 via
+  minio-go) with hash verification, refetch-once, quarantine.
+- Trace sampling: flagged scenarios + 2% deterministic sample; failed uploads
+  spooled locally and retried.
+- Go tests (orchestrator/internal/dist): chaos kill-a-third, Postgres outage,
+  object store outage, corrupt pack quarantine, duplicate delivery.
+- bench/suite_latency.py: 1,000 scenarios x 2 versions, 8 workers:
+  cold p95 14.9 s, warm p95 0.6 s.
+
 ## Next
-- Phase 3: budget sweep plot (100 -> 10 ms) on the rule-based planner.
+- Phase 3 leftover: commit budget sweep plot once bench/budget_sweep.py finishes.
+- Phase 5: aggregator statistics, SPRT, sensitivity, bisect.
 
 ## Decisions
-docs/decisions/0001-0006.
+docs/decisions/0001-0008.
 
 ## Environment notes
 - Toolchain via Homebrew: go, flatbuffers, postgresql@17, nats-server,
