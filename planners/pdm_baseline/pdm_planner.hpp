@@ -23,6 +23,11 @@ struct PdmConfig {
   double aggressiveness = 1.0;  // scales IDM max acceleration
   double ttc_threshold_s = 1.0;
   double max_lat_accel = 2.5;   // curve speed limit
+  // Injected regression (validation only): in a deterministic fraction
+  // `affect` of scenarios (by scenario id hash) the planner sees agents as
+  // they were `stale_ms` ago, like a perception latency bug.
+  double affect = 0.0;
+  double stale_ms = 0.0;
   static PdmConfig parse(const std::string& cfg);  // "speeds=5,offsets=3,..."
 };
 
@@ -54,6 +59,10 @@ class PdmPlanner final : public sdk::Planner {
   std::vector<double> path_x_, path_y_, path_h_, path_k_, path_vlim_, path_sin_, path_cos_;
   std::vector<char> agent_relevant_;
   std::vector<int> band_, band_n_;
+  bool affected_ = false;
+  std::vector<sdk::Observation> history_;  // ring of past observations
+  int hist_head_ = 0, hist_count_ = 0;
+  sdk::Observation delayed_;
   std::vector<double> agent_s_, agent_d_;
   std::vector<Proposal> props_;
 

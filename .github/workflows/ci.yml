@@ -38,6 +38,10 @@ jobs:
           go vet ./...
           go test -count=1 -timeout 15m ./...
           go build -o bin/crucible ./orchestrator/cmd/crucible
+      - name: aggregator tests (incl. injected-regression validation)
+        run: |
+          python3 -m venv .venv && .venv/bin/pip install -q numpy scipy 'psycopg[binary]' pytest
+          cd aggregator && ../.venv/bin/python -m pytest -q
       - name: 10 repeated runs, identical fingerprints
         run: |
           ./build/bin/crucible-sim gen-suite --out data/suites/ci-20 --count 20

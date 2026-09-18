@@ -49,9 +49,19 @@ Phases 1 and 2 complete. Next: Phase 3 (compute in the loop).
 - bench/suite_latency.py: 1,000 scenarios x 2 versions, 8 workers:
   cold p95 14.9 s, warm p95 0.6 s.
 
+### Phase 5: statistics (done)
+- aggregator/crucible_agg: paired bootstrap (10k), BH FDR across 10 metrics,
+  scenario divergence ranking, SPRT on material discordance, McNemar power,
+  sensitivity-ranked smoke suites. Go ports of divergence/SPRT (cross-checked).
+- CLI: crucible compare (runs or planners, --sequential), smoke, bisect
+  (git worktree per commit, smoke suite, full-suite confirmation).
+- Validation test (aggregator/tests/test_regression_detection.py): injected
+  perception-latency regression (+2.5 pt collision rate); predicted n=615 at
+  alpha/10; empirical power 0.95 at n, 0.11 at n/4.
+
 ## Next
 - Phase 3 leftover: commit budget sweep plot once bench/budget_sweep.py finishes.
-- Phase 5: aggregator statistics, SPRT, sensitivity, bisect.
+- Phase 6: sandbox container, observability (dashboards, alerts), architecture doc.
 
 ## Decisions
 docs/decisions/0001-0008.

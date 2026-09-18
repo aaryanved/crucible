@@ -60,6 +60,8 @@ PdmConfig PdmConfig::parse(const std::string& cfg) {
       else if (k == "headway") c.idm_T = v;
       else if (k == "aggr") c.aggressiveness = v;
       else if (k == "ttc") c.ttc_threshold_s = v;
+      else if (k == "affect") c.affect = v;
+      else if (k == "stale_ms") c.stale_ms = v;
     }
     start = end + 1;
   }
@@ -93,6 +95,12 @@ void PdmPlanner::reset(const sdk::EpisodeContext& ctx) {
   ego_width_ = ctx.ego_width;
   wheelbase_ = ctx.ego_wheelbase;
   lane_hint_ = -1;
+  uint64_t h = 1469598103934665603ULL;  // FNV-1a of the scenario id
+  for (const char* c = ctx.scenario_id; *c; ++c) { h ^= static_cast<uint8_t>(*c); h *= 1099511628211ULL; }
+  affected_ = cfg_.affect > 0.0 && static_cast<double>(h % 10000) < cfg_.affect * 10000.0;
+  const int depth = static_cast<int>(cfg_.stale_ms / 100.0) + 1;
+  if (affected_ && static_cast<int>(history_.size()) != depth) history_.resize(static_cast<size_t>(depth));
+  hist_head_ = hist_count_ = 0;
 }
 
 // Reference path: centreline of the current lane from a little behind the
@@ -354,7 +362,23 @@ void PdmPlanner::score(const sdk::Observation& obs, Proposal& p) const {
   p.comfortable = max_jerk < 4.13 && max_lat < 4.0;
 }
 
-void PdmPlanner::plan(const sdk::Observation& obs, sdk::Trajectory& out) {
+void PdmPlanner::plan(const sdk::Observation& obs_now, sdk::Trajectory& out) {
+  // With the injected regression, agents come from an older observation
+  // while the ego state stays current.
+  const sdk::Observation* obs_ptr = &obs_now;
+  if (affected_) {
+    const int depth = static_cast<int>(history_.size());
+    history_[static_cast<size_t>(hist_head_)] = obs_now;
+    hist_head_ = (hist_head_ + 1) % depth;
+    if (hist_count_ < depth) ++hist_count_;
+    const int oldest = hist_count_ < depth ? 0 : hist_head_;
+    std::memcpy(&delayed_, &history_[static_cast<size_t>(oldest)], sizeof(sdk::Observation));
+    delayed_.ego = obs_now.ego;
+    delayed_.seq = obs_now.seq;
+    delayed_.sim_time_us = obs_now.sim_time_us;
+    obs_ptr = &delayed_;
+  }
+  const sdk::Observation& obs = *obs_ptr;
   out.seq = obs.seq;
   out.status = 0;
   build_path(obs);
