@@ -19,6 +19,13 @@
 //   --repeat N           run each scenario N times and check fingerprints
 //   --json               one JSON object per scenario run on stdout
 //   --threads N          parallel scenarios (suite mode)
+//   --isolation M        inproc (default) | process: planner in its own process
+//                        behind the shared-memory ring
+//   --cpu-cores F        process isolation: cgroup cpu.max quota in cores
+//   --mem-mb N           process isolation: memory limit
+//   --hard-kill-ms N     process isolation: kill a planner this long past its deadline
+//
+//   crucible-sim ipc-bench [--calls N] [--planner SPEC]: engine<->planner round trip
 #include <algorithm>
 #include <atomic>
 #include <cstdio>
@@ -32,6 +39,7 @@
 #include <vector>
 
 #include "crucible/flat_json.hpp"
+#include "crucible/process_endpoint.hpp"
 #include "crucible/scenario.hpp"
 #include "crucible/simulator.hpp"
 #include "crucible/trace.hpp"
@@ -117,6 +125,18 @@ int cmd_gen_suite(const Args& a) {
   return 0;
 }
 
+struct EndpointSpec {
+  std::string planner = "straight";
+  std::string isolation = "inproc";
+  SandboxLimits limits;
+};
+
+std::unique_ptr<PlannerEndpoint> make_endpoint(const EndpointSpec& e) {
+  if (e.isolation == "process") return std::make_unique<ProcessEndpoint>(e.planner, e.limits);
+  if (e.isolation != "inproc") throw std::runtime_error("unknown isolation " + e.isolation);
+  return std::make_unique<planners::InProcessEndpoint>(e.planner);
+}
+
 std::vector<std::string> suite_files(const std::string& dir) {
   std::vector<std::string> files;
   const fs::path manifest = fs::path(dir) / "manifest.txt";
@@ -137,7 +157,12 @@ int cmd_run(const Args& a) {
   if (a.has("scenario")) files.push_back(a.get("scenario"));
   else if (a.has("suite-dir")) files = suite_files(a.get("suite-dir"));
   else return usage();
-  const std::string planner = a.get("planner", "straight");
+  EndpointSpec es;
+  es.planner = a.get("planner", "straight");
+  es.isolation = a.get("isolation", "inproc");
+  es.limits.cpu_cores = a.has("cpu-cores") ? std::stod(a.get("cpu-cores")) : 0.0;
+  es.limits.memory_bytes = a.num("mem-mb", 0) << 20;
+  es.limits.hard_kill_ns = a.num("hard-kill-ms", 1000) * 1'000'000;
 
   SimConfig cfg;
   cfg.budget_us = a.num("budget-ms", 100) * 1000;
@@ -162,7 +187,8 @@ int cmd_run(const Args& a) {
   std::vector<RunResult> results(files.size());
 
   auto worker = [&]() {
-    planners::InProcessEndpoint ep(planner);
+    auto ep_ptr = make_endpoint(es);
+    PlannerEndpoint& ep = *ep_ptr;
     for (;;) {
       const size_t i = next.fetch_add(1);
       if (i >= files.size()) break;
@@ -271,9 +297,16 @@ int cmd_serve(const Args&) {
         throw std::runtime_error("unknown policy " + t.str("policy"));
       const std::string trace = t.str("trace");
       cfg.record_trace = !trace.empty();
-      const std::string planner = t.str("planner", "straight");
-      auto& ep = endpoints[planner];
-      if (!ep) ep = std::make_unique<planners::InProcessEndpoint>(planner);
+      EndpointSpec es;
+      es.planner = t.str("planner", "straight");
+      es.isolation = t.str("isolation", "inproc");
+      es.limits.cpu_cores = t.has("cpu_millicores") ? static_cast<double>(t.num("cpu_millicores", 0)) / 1000.0 : 0.0;
+      es.limits.memory_bytes = t.num("mem_mb", 0) << 20;
+      es.limits.hard_kill_ns = t.num("hard_kill_ms", 1000) * 1'000'000;
+      const std::string key = es.planner + "|" + es.isolation + "|" + std::to_string(es.limits.cpu_cores) + "|" +
+                              std::to_string(es.limits.memory_bytes) + "|" + std::to_string(es.limits.hard_kill_ns);
+      auto& ep = endpoints[key];
+      if (!ep) ep = make_endpoint(es);
       RunResult r = simulate(sc, *ep, cfg);
       size_t trace_bytes = 0;
       if (cfg.record_trace) {
@@ -291,6 +324,31 @@ int cmd_serve(const Args&) {
   return 0;
 }
 
+// Round-trip latency of the shared-memory channel with a trivial planner.
+int cmd_ipc_bench(const Args& a) {
+  const int calls = static_cast<int>(a.num("calls", 20000));
+  ProcessEndpoint ep(a.get("planner", "straight"), SandboxLimits{});
+  const std::string pack = a.get("scenario");
+  sdk::EpisodeContext ctx{};
+  std::snprintf(ctx.pack_path, sizeof ctx.pack_path, "%s", pack.c_str());
+  ep.reset(ctx);
+  auto obs = std::make_unique<sdk::Observation>();
+  auto traj = std::make_unique<sdk::Trajectory>();
+  std::memset(obs.get(), 0, sizeof(sdk::Observation));
+  obs->ego.v = 10.0;
+  obs->num_agents = 32;
+  for (int i = 0; i < calls; ++i) {
+    obs->seq = static_cast<uint64_t>(i + 1);
+    ep.plan(*obs, *traj, 100'000'000);
+  }
+  auto v = ep.stats().round_trip_ns;
+  std::sort(v.begin(), v.end());
+  auto pct = [&](double p) { return v.empty() ? 0.0 : static_cast<double>(v[static_cast<size_t>(p * (v.size() - 1))]) / 1000.0; };
+  std::printf("{\"calls\":%zu,\"p50_us\":%.1f,\"p90_us\":%.1f,\"p99_us\":%.1f,\"p999_us\":%.1f,\"max_us\":%.1f}\n",
+              v.size(), pct(0.5), pct(0.9), pct(0.99), pct(0.999), pct(1.0));
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -302,6 +360,7 @@ int main(int argc, char** argv) {
     if (a.cmd == "info") return cmd_info(a);
     if (a.cmd == "trace-dump") return cmd_trace_dump(a);
     if (a.cmd == "serve") return cmd_serve(a);
+    if (a.cmd == "ipc-bench") return cmd_ipc_bench(a);
   } catch (const std::exception& e) {
     std::fprintf(stderr, "error: %s\n", e.what());
     return 1;

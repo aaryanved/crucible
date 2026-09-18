@@ -194,6 +194,11 @@ RunResult simulate(const Scenario& sc, PlannerEndpoint& planner, const SimConfig
     const int64_t t_us = clock.now_us();
 
     // ---- planning ----------------------------------------------------------
+    if (fault && k % plan_every == 0) {
+      // A dead planner misses every remaining cycle.
+      metrics.record_plan_cycle(true);
+      res.latency_ticks.push_back(0);
+    }
     if (!fault && k % plan_every == 0) {
       const bool replaying = replay_idx < cfg.latency_replay.size();
       const int32_t rec = replaying ? cfg.latency_replay[replay_idx++] : 1;

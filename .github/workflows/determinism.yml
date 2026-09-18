@@ -1,0 +1,72 @@
+name: determinism
+
+on:
+  push:
+  pull_request:
+
+# The same suite must produce identical per-scenario state fingerprints
+# (a) across 3 repeated runs on each platform and (b) across platforms with
+# different libc/libm, compiler and CPU architecture.
+jobs:
+  linux:
+    strategy:
+      matrix:
+        image: [debian, alpine]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: build ${{ matrix.image }} engine image
+        run: docker build -f deploy/docker/engine-${{ matrix.image }}.Dockerfile -t engine .
+      - name: generate suite, run 3x, digest
+        run: |
+          mkdir -p suite out
+          docker run --rm -v "$PWD/suite:/suite" engine gen-suite --out /suite --count 200 --seed-base 1000
+          docker run --rm -v "$PWD/suite:/suite:ro" engine run --suite-dir /suite --planner pdm --repeat 3 --threads 4 --json \
+            | python3 bench/determinism/digest.py --label linux-${{ matrix.image }} > out/${{ matrix.image }}.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-${{ matrix.image }}
+          path: out/${{ matrix.image }}.json
+
+  macos:
+    runs-on: macos-14
+    steps:
+      - uses: actions/checkout@v4
+      - run: brew install flatbuffers zstd ninja
+      - run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCRUCIBLE_WITH_ONNX=OFF -DCRUCIBLE_BUILD_TESTS=OFF && cmake --build build
+      - name: generate suite, run 3x, digest
+        run: |
+          mkdir -p out
+          ./build/bin/crucible-sim gen-suite --out suite --count 200 --seed-base 1000
+          ./build/bin/crucible-sim run --suite-dir suite --planner pdm --repeat 3 --threads 3 --json \
+            | python3 bench/determinism/digest.py --label macos-arm64 > out/macos.json
+      - uses: actions/upload-artifact@v4
+        with:
+          name: digest-macos
+          path: out/macos.json
+
+  compare:
+    needs: [linux, macos]
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/download-artifact@v4
+        with:
+          path: digests
+          merge-multiple: true
+      - run: python3 bench/determinism/compare.py digests/debian.json digests/alpine.json digests/macos.json
+
+  # The checker itself must fail when determinism is broken: a planner that
+  # perturbs its output with OS entropy has to be caught by the repeat check.
+  canary:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -f deploy/docker/engine-debian.Dockerfile -t engine .
+      - run: |
+          mkdir -p suite
+          docker run --rm -v "$PWD/suite:/suite" engine gen-suite --out /suite --count 20
+          if docker run --rm -v "$PWD/suite:/suite:ro" engine run --suite-dir /suite --planner nondet --repeat 3; then
+            echo "nondeterministic planner was not detected"; exit 1
+          fi
+          echo "nondeterminism detected as expected"

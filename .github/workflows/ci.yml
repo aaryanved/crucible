@@ -37,9 +37,9 @@ jobs:
           go build -o bin/crucible ./orchestrator/cmd/crucible
       - name: 10 repeated runs, identical fingerprints
         run: |
-          ./build/engine/cli/crucible-sim gen-suite --out data/suites/ci-20 --count 20
-          ./build/engine/cli/crucible-sim run --suite-dir data/suites/ci-20 --planner pdm --repeat 10
+          ./build/bin/crucible-sim gen-suite --out data/suites/ci-20 --count 20
+          ./build/bin/crucible-sim run --suite-dir data/suites/ci-20 --planner pdm --repeat 10
       - name: 200-scenario suite end to end
         run: |
-          ./build/engine/cli/crucible-sim gen-suite --out data/suites/synthetic-200 --count 200 --seed-base 1000
+          ./build/bin/crucible-sim gen-suite --out data/suites/synthetic-200 --count 200 --seed-base 1000
           ./bin/crucible run --suite synthetic-200 --planner pdm --workers 4

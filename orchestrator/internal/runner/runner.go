@@ -50,7 +50,7 @@ func SimBin() string {
 	if b := os.Getenv("CRUCIBLE_SIM"); b != "" {
 		return b
 	}
-	return filepath.Join("build", "engine", "cli", "crucible-sim")
+	return filepath.Join("build", "bin", "crucible-sim")
 }
 
 func NewRunID() string {

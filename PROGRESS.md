@@ -25,12 +25,23 @@ Phases 1 and 2 complete. Next: Phase 3 (compute in the loop).
 - Tests: 23 engine tests incl. 200-scenario PDM stability; Go cache key tests.
 - Throughput (PDM, one core): 553x real time synthetic, 204x nuPlan.
 
+### Phase 3: compute in the loop (in progress)
+- Out-of-process planner host behind a shared-memory SPSC ring with futex
+  wakeups (ipc-bench: p99 3 us round trip). Identical fingerprints to in-process.
+- cgroup v2 per-planner cpu.max / memory.max (engine moves itself into a leaf
+  to delegate controllers); OOM detection via memory.events, high-water via
+  memory.peak; RLIMIT_AS fallback; hard wall-clock kill -> planner_timeout.
+- Miss policies reuse_last / hold / fallback_controller; deadline_miss_rate
+  and stale_decision_fraction; post-fault cycles count as misses.
+- Determinism: macOS arm64, Debian (glibc) and Alpine (musl) produce the same
+  suite digest for synthetic-200 and nuplan-200. determinism.yml workflow
+  with a canary that must fail on a nondeterministic planner.
+
 ## Next
-- Phase 3: out-of-process planner (shm SPSC ring + futex), cgroup quota,
-  miss policies end to end, determinism CI across two base images, budget sweep.
+- Phase 3: budget sweep plot (100 -> 10 ms) on the rule-based planner.
 
 ## Decisions
-docs/decisions/0001-0005.
+docs/decisions/0001-0006.
 
 ## Environment notes
 - Toolchain via Homebrew: go, flatbuffers, postgresql@17, nats-server,

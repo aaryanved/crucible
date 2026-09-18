@@ -6,7 +6,9 @@ add_library(crucible_core STATIC
   src/metrics/metrics.cpp
   src/trace/trace.cpp
   src/sim/geometry.cpp
-  src/sim/simulator.cpp)
+  src/sim/simulator.cpp
+  src/ipc/shm.cpp
+  src/ipc/process_endpoint.cpp)
 add_dependencies(crucible_core fbs_gen)
 target_include_directories(crucible_core PUBLIC
   ${CMAKE_CURRENT_SOURCE_DIR}/include
