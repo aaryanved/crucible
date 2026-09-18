@@ -4,14 +4,16 @@
 // simulator builds an observation and asks the planner endpoint for a
 // trajectory. The endpoint reports the real wall-clock time the planner
 // took; that is the only wall-clock quantity that enters the simulation,
-// and it enters only after quantisation:
+// and it enters only as a quantised, binary outcome:
 //
-//   latency_ticks = max(1, ceil(elapsed / tick))
-//   on time  (elapsed <= budget): trajectory takes effect at issue + latency_ticks
-//   late     (elapsed >  budget): the miss policy engages at issue + deadline_ticks
+//   on time (elapsed <= budget): the trajectory is accepted at the next
+//                                tick boundary (issue + 1)
+//   late    (elapsed >  budget): the miss policy engages at issue +
+//                                deadline_ticks, and the planner stays busy
+//                                for ceil(elapsed / tick) ticks
 //
-// While a call is (virtually) in flight the planner is busy; a planning
-// tick that falls inside that window is skipped and counted as a miss.
+// A planning tick that falls inside a busy window is skipped and counted as
+// a miss. See docs/decisions/0003.
 #pragma once
 
 #include <cstdint>

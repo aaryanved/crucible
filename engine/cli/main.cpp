@@ -5,6 +5,8 @@
 //   crucible-sim run        (--scenario FILE | --suite-dir DIR) --planner SPEC [options]
 //   crucible-sim info       --scenario FILE
 //   crucible-sim trace-dump --trace FILE
+//   crucible-sim serve      worker mode: one JSON task per stdin line, one
+//                           JSON result per stdout line (see docs/architecture.md)
 //
 // run options:
 //   --budget-ms N        compute budget per planning call (default 100)
@@ -22,12 +24,14 @@
 #include <cstdio>
 #include <cstring>
 #include <filesystem>
+#include <iostream>
 #include <map>
 #include <mutex>
 #include <string>
 #include <thread>
 #include <vector>
 
+#include "crucible/flat_json.hpp"
 #include "crucible/scenario.hpp"
 #include "crucible/simulator.hpp"
 #include "crucible/trace.hpp"
@@ -234,6 +238,59 @@ int cmd_trace_dump(const Args& a) {
   return 0;
 }
 
+std::string json_escape(const std::string& s) {
+  std::string o;
+  for (char c : s) {
+    if (c == '"' || c == '\\') o += '\\';
+    if (c == '\n') { o += "\\n"; continue; }
+    o += c;
+  }
+  return o;
+}
+
+// Worker mode. Task fields: task_id, pack, planner, budget_us, period_us,
+// policy, seed, reactive, trace (output path, optional), max_ticks.
+int cmd_serve(const Args&) {
+  std::map<std::string, std::unique_ptr<PlannerEndpoint>> endpoints;
+  std::string line;
+  while (std::getline(std::cin, line)) {
+    if (line.empty()) continue;
+    std::string task_id;
+    std::string out;
+    try {
+      const FlatJson t = FlatJson::parse(line);
+      task_id = t.str("task_id");
+      const Scenario sc = load_scenario(t.str("pack"));
+      SimConfig cfg;
+      cfg.budget_us = t.num("budget_us", 100'000);
+      cfg.plan_period_us = t.num("period_us", 100'000);
+      cfg.seed = static_cast<uint64_t>(t.num("seed", 0));
+      cfg.reactive_agents = t.boolean("reactive", true);
+      cfg.max_ticks = t.num("max_ticks", -1);
+      if (t.has("policy") && !parse_miss_policy(t.str("policy"), cfg.miss_policy))
+        throw std::runtime_error("unknown policy " + t.str("policy"));
+      const std::string trace = t.str("trace");
+      cfg.record_trace = !trace.empty();
+      const std::string planner = t.str("planner", "straight");
+      auto& ep = endpoints[planner];
+      if (!ep) ep = std::make_unique<planners::InProcessEndpoint>(planner);
+      RunResult r = simulate(sc, *ep, cfg);
+      size_t trace_bytes = 0;
+      if (cfg.record_trace) {
+        auto comp = zstd_compress(r.trace);
+        trace_bytes = comp.size();
+        write_file(trace, comp);
+      }
+      out = "{\"task_id\":\"" + json_escape(task_id) + "\",\"category\":\"" + json_escape(sc.category) +
+            "\",\"trace_bytes\":" + std::to_string(trace_bytes) + "," + r.to_json().substr(1);
+    } catch (const std::exception& e) {
+      out = "{\"task_id\":\"" + json_escape(task_id) + "\",\"error\":\"" + json_escape(e.what()) + "\"}";
+    }
+    std::cout << out << '\n' << std::flush;
+  }
+  return 0;
+}
+
 }  // namespace
 
 int main(int argc, char** argv) {
@@ -244,6 +301,7 @@ int main(int argc, char** argv) {
     if (a.cmd == "run") return cmd_run(a);
     if (a.cmd == "info") return cmd_info(a);
     if (a.cmd == "trace-dump") return cmd_trace_dump(a);
+    if (a.cmd == "serve") return cmd_serve(a);
   } catch (const std::exception& e) {
     std::fprintf(stderr, "error: %s\n", e.what());
     return 1;

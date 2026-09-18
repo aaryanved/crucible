@@ -210,10 +210,12 @@ RunResult simulate(const Scenario& sc, PlannerEndpoint& planner, const SimConfig
         pending->num_points = 0;
         PlanResult pr = planner.plan(*obs, *pending, budget_ns);
         if (pr.outcome == PlanOutcome::OnTime && pending->seq != seq) pr.outcome = PlanOutcome::Crashed;
-        int64_t lat_ticks = clock.ticks_for_ns(pr.elapsed_ns);
-        if (lat_ticks < 1) lat_ticks = 1;
+        // Wall-clock time decides only on-time versus late. An on-time output
+        // is accepted at the next tick boundary; a late one keeps the planner
+        // busy for the ticks it actually consumed.
         bool on_time = pr.outcome == PlanOutcome::OnTime && pr.elapsed_ns <= budget_ns;
-        if (pr.outcome == PlanOutcome::Late && lat_ticks <= deadline_ticks) lat_ticks = deadline_ticks + 1;
+        int64_t lat_ticks = on_time ? 1 : clock.ticks_for_ns(pr.elapsed_ns);
+        if (!on_time && lat_ticks <= deadline_ticks) lat_ticks = deadline_ticks + 1;
         if (replaying && (pr.outcome == PlanOutcome::OnTime || pr.outcome == PlanOutcome::Late)) {
           // Reproduce the recorded timing instead of the measured one.
           on_time = rec > 0;
