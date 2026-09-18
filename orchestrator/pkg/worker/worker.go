@@ -17,11 +17,11 @@ import (
 
 	"github.com/nats-io/nats.go/jetstream"
 
-	"github.com/aaryanved/crucible/orchestrator/internal/engine"
-	"github.com/aaryanved/crucible/orchestrator/internal/objstore"
-	"github.com/aaryanved/crucible/orchestrator/internal/queue"
-	"github.com/aaryanved/crucible/orchestrator/internal/runner"
-	"github.com/aaryanved/crucible/orchestrator/internal/telemetry"
+	"github.com/aaryanved/crucible/orchestrator/pkg/engine"
+	"github.com/aaryanved/crucible/orchestrator/pkg/objstore"
+	"github.com/aaryanved/crucible/orchestrator/pkg/queue"
+	"github.com/aaryanved/crucible/orchestrator/pkg/runner"
+	"github.com/aaryanved/crucible/orchestrator/pkg/telemetry"
 )
 
 type Worker struct {
@@ -176,6 +176,9 @@ func (w *Worker) runTask(ctx context.Context, t queue.TaskMsg, pack string, res 
 	res.Result = r
 	m, _ := r.Typed()
 	telemetry.ObserveRun(m, r.Fault)
+	for _, us := range r.IPCRoundTripUS {
+		telemetry.IPCLatency.Observe(us * 1e-6)
+	}
 	if !runner.KeepTrace(r.ScenarioID, m, r.Fault, t.TraceSample) {
 		return
 	}

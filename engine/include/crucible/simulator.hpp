@@ -49,6 +49,9 @@ class PlannerEndpoint {
   virtual PlanResult plan(const sdk::Observation& obs, sdk::Trajectory& out, int64_t budget_ns) = 0;
   // Peak resident memory of the planner, if known (bytes).
   virtual int64_t memory_high_water() const { return 0; }
+  // IPC overhead (round trip minus the planner's own compute time, ns) of
+  // on-time calls since the last reset(); empty for in-process planners.
+  virtual void ipc_round_trips(std::vector<int64_t>& out) const { out.clear(); }
 };
 
 struct SimConfig {
@@ -80,6 +83,7 @@ struct RunResult {
   std::vector<int32_t> latency_ticks;
   std::vector<int64_t> latency_ns;     // raw measurements
   int64_t planner_mem_high_water = 0;
+  std::vector<int64_t> ipc_rtt_ns;
   double wall_seconds = 0.0;
   std::vector<uint8_t> trace;  // uncompressed trace if recorded
   std::string to_json() const;

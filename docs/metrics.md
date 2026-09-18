@@ -3,7 +3,7 @@
 Every scenario run produces the metrics below, computed in
 `engine/src/metrics/metrics.cpp` from the simulated state at every 10 ms tick
 (`k = 1..N`, `Δt = 0.01 s`). Suite-level aggregates are computed in
-`orchestrator/internal/report` and, for comparisons, in `aggregator/`.
+`orchestrator/pkg/report` and, for comparisons, in `aggregator/`.
 
 Notation: `e_k` is the ego state after tick `k` (rear-axle pose `x, y, ψ`,
 speed `v`, realised acceleration `a`); `B(e)` is the ego footprint, a

@@ -16,11 +16,11 @@ import (
 	"text/tabwriter"
 	"time"
 
-	"github.com/aaryanved/crucible/orchestrator/internal/cache"
-	"github.com/aaryanved/crucible/orchestrator/internal/report"
-	"github.com/aaryanved/crucible/orchestrator/internal/runner"
-	"github.com/aaryanved/crucible/orchestrator/internal/store"
-	"github.com/aaryanved/crucible/orchestrator/internal/suite"
+	"github.com/aaryanved/crucible/orchestrator/pkg/cache"
+	"github.com/aaryanved/crucible/orchestrator/pkg/report"
+	"github.com/aaryanved/crucible/orchestrator/pkg/runner"
+	"github.com/aaryanved/crucible/orchestrator/pkg/store"
+	"github.com/aaryanved/crucible/orchestrator/pkg/suite"
 )
 
 type command struct {

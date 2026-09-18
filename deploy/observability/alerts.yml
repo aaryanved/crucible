@@ -1,0 +1,42 @@
+groups:
+  - name: crucible
+    rules:
+      # A retried task produced a different state fingerprint: the engine or
+      # a planner is nondeterministic, so every result is suspect.
+      - alert: CrucibleDeterminismMismatch
+        expr: sum(increase(crucible_determinism_mismatch_total[15m])) > 0
+        labels: {severity: critical}
+        annotations:
+          summary: "Retried task did not reproduce its fingerprint"
+          runbook: "docs/determinism.md#when-the-mismatch-alert-fires"
+
+      # Cache hit ratio fell to under half of what it was a day ago while
+      # traffic continued: usually an engine rebuild changed the version hash
+      # everywhere, or packs were re-converted.
+      - alert: CrucibleCacheCollapse
+        expr: |
+          (sum(rate(crucible_cache_hits_total[30m])) / sum(rate(crucible_cache_lookups_total[30m])))
+            < 0.5 * (sum(rate(crucible_cache_hits_total[6h] offset 1d)) / sum(rate(crucible_cache_lookups_total[6h] offset 1d)))
+          and sum(rate(crucible_cache_lookups_total[30m])) > 0.1
+        for: 30m
+        labels: {severity: warning}
+        annotations:
+          summary: "Result cache hit ratio collapsed"
+
+      # Work is queued but nothing is finishing.
+      - alert: CrucibleQueueBacklog
+        expr: max(crucible_queue_depth) > 0 and sum(rate(crucible_tasks_total[5m])) == 0
+        for: 10m
+        labels: {severity: critical}
+        annotations:
+          summary: "Tasks queued but no worker is completing any"
+
+      # More than 5% of scenario tasks end with a planner fault
+      # (timeout, crash, OOM) over 15 minutes.
+      - alert: CruciblePlannerFaultRate
+        expr: |
+          sum(rate(crucible_planner_faults_total[15m])) / sum(rate(crucible_tasks_total[15m])) > 0.05
+        for: 10m
+        labels: {severity: warning}
+        annotations:
+          summary: "Planner fault rate above 5%"

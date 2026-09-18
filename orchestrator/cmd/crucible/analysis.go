@@ -12,11 +12,11 @@ import (
 	"strings"
 	"time"
 
-	"github.com/aaryanved/crucible/orchestrator/internal/bisect"
-	"github.com/aaryanved/crucible/orchestrator/internal/report"
-	"github.com/aaryanved/crucible/orchestrator/internal/runner"
-	"github.com/aaryanved/crucible/orchestrator/internal/store"
-	"github.com/aaryanved/crucible/orchestrator/internal/suite"
+	"github.com/aaryanved/crucible/orchestrator/pkg/bisect"
+	"github.com/aaryanved/crucible/orchestrator/pkg/report"
+	"github.com/aaryanved/crucible/orchestrator/pkg/runner"
+	"github.com/aaryanved/crucible/orchestrator/pkg/store"
+	"github.com/aaryanved/crucible/orchestrator/pkg/suite"
 )
 
 func pythonBin() string {

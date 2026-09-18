@@ -9,7 +9,7 @@ import (
 	"strings"
 	"testing"
 
-	"github.com/aaryanved/crucible/orchestrator/internal/engine"
+	"github.com/aaryanved/crucible/orchestrator/pkg/engine"
 )
 
 // The Go port of the divergence score must agree with the Python original.

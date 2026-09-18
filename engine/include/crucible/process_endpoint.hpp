@@ -54,6 +54,7 @@ class Cgroups {
 struct IpcStats {
   std::vector<int64_t> round_trip_ns;     // request push -> response pop, on-time calls
   std::vector<int64_t> host_compute_ns;   // time inside Planner::plan as seen by the host
+  std::vector<int64_t> overhead_ns;       // round trip minus host compute: the IPC cost
   std::vector<int64_t> deadline_overshoot_ns;  // late calls: wake time - deadline
 };
 
@@ -65,6 +66,9 @@ class ProcessEndpoint final : public PlannerEndpoint {
   void reset(const sdk::EpisodeContext& ctx) override;
   PlanResult plan(const sdk::Observation& obs, sdk::Trajectory& out, int64_t budget_ns) override;
   int64_t memory_high_water() const override { return mem_high_water_; }
+  void ipc_round_trips(std::vector<int64_t>& out) const override {
+    out.assign(stats_.overhead_ns.begin() + static_cast<std::ptrdiff_t>(rtt_mark_), stats_.overhead_ns.end());
+  }
 
   IpcStats& stats() { return stats_; }
   bool alive() const { return pid_ > 0; }
@@ -86,6 +90,7 @@ class ProcessEndpoint final : public PlannerEndpoint {
   std::string container_;   // docker container name when sandboxed
   std::string mount_dir_;   // pack directory mounted into the container
   int planner_uid_ = 0;
+  size_t rtt_mark_ = 0;
   std::unique_ptr<ipc::Request> req_;
   std::unique_ptr<ipc::Response> resp_;
 

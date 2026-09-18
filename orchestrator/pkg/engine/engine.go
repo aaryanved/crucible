@@ -46,6 +46,7 @@ type Result struct {
 	PlannerMemHighWater int64           `json:"planner_mem_high_water"`
 	Metrics             json.RawMessage `json:"metrics"`
 	LatencyTicks        []int32         `json:"latency_ticks"`
+	IPCRoundTripUS      []float64       `json:"ipc_rtt_us,omitempty"`
 }
 
 // Metrics is the typed view of Result.Metrics.

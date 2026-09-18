@@ -16,7 +16,7 @@ import (
 
 	"github.com/nats-io/nats.go/jetstream"
 
-	"github.com/aaryanved/crucible/orchestrator/internal/engine"
+	"github.com/aaryanved/crucible/orchestrator/pkg/engine"
 )
 
 const (

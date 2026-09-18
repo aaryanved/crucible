@@ -17,7 +17,7 @@ import (
 	sdktrace "go.opentelemetry.io/otel/sdk/trace"
 	"go.opentelemetry.io/otel/trace"
 
-	"github.com/aaryanved/crucible/orchestrator/internal/engine"
+	"github.com/aaryanved/crucible/orchestrator/pkg/engine"
 )
 
 var (
@@ -34,7 +34,7 @@ var (
 		Name: "crucible_deadline_miss_rate", Help: "Per-scenario planner deadline miss rate.",
 		Buckets: []float64{0, 0.001, 0.01, 0.05, 0.1, 0.25, 0.5, 1}})
 	IPCLatency = promauto.NewHistogram(prometheus.HistogramOpts{
-		Name: "crucible_ipc_round_trip_seconds", Help: "Engine-planner round trip (per-scenario p99).",
+		Name: "crucible_ipc_round_trip_seconds", Help: "Engine-planner IPC overhead (round trip minus planner compute) per on-time call.",
 		Buckets: prometheus.ExponentialBuckets(1e-6, 2, 20)})
 	PlannerFaults = promauto.NewCounterVec(prometheus.CounterOpts{
 		Name: "crucible_planner_faults_total", Help: "Planner faults by kind."}, []string{"kind"})

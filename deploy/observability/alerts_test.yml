@@ -1,0 +1,69 @@
+# promtool test rules deploy/observability/alerts_test.yml
+rule_files:
+  - alerts.yml
+evaluation_interval: 1m
+tests:
+  - interval: 1m
+    input_series:
+      - series: crucible_determinism_mismatch_total
+        values: "0 0 0 1 1 1 1 1 1 1"
+    alert_rule_test:
+      - eval_time: 2m
+        alertname: CrucibleDeterminismMismatch
+        exp_alerts: []
+      - eval_time: 5m
+        alertname: CrucibleDeterminismMismatch
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Retried task did not reproduce its fingerprint"
+              runbook: "docs/determinism.md#when-the-mismatch-alert-fires"
+
+  - interval: 1m
+    input_series:
+      - series: crucible_queue_depth
+        values: "500x30"
+      - series: 'crucible_tasks_total{outcome="ok"}'
+        values: "0+10x5 50x25"      # workers stop completing after 5 minutes
+    alert_rule_test:
+      - eval_time: 8m
+        alertname: CrucibleQueueBacklog
+        exp_alerts: []
+      - eval_time: 25m
+        alertname: CrucibleQueueBacklog
+        exp_alerts:
+          - exp_labels: {severity: critical}
+            exp_annotations:
+              summary: "Tasks queued but no worker is completing any"
+
+  - interval: 1m
+    input_series:
+      - series: 'crucible_tasks_total{outcome="ok"}'
+        values: "0+100x60"
+      - series: 'crucible_planner_faults_total{kind="planner_timeout"}'
+        values: "0+10x60"          # ~10% of tasks fault
+    alert_rule_test:
+      - eval_time: 40m
+        alertname: CruciblePlannerFaultRate
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Planner fault rate above 5%"
+
+  - interval: 10m
+    input_series:
+      # A day of healthy 90% hits, then the ratio drops to 10%.
+      - series: crucible_cache_lookups_total
+        values: "0+600x300"
+      - series: crucible_cache_hits_total
+        values: "0+540x200 108000+60x100"
+    alert_rule_test:
+      - eval_time: 1900m
+        alertname: CrucibleCacheCollapse
+        exp_alerts: []
+      - eval_time: 2200m
+        alertname: CrucibleCacheCollapse
+        exp_alerts:
+          - exp_labels: {severity: warning}
+            exp_annotations:
+              summary: "Result cache hit ratio collapsed"

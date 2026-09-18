@@ -322,6 +322,7 @@ RunResult simulate(const Scenario& sc, PlannerEndpoint& planner, const SimConfig
   for (int32_t lt : res.latency_ticks) fp.add_i64(lt);
   res.fingerprint = fp.value();
   res.planner_mem_high_water = planner.memory_high_water();
+  planner.ipc_round_trips(res.ipc_rtt_ns);
   if (trace) {
     char buf[64];
     std::snprintf(buf, sizeof buf, "%016llx", static_cast<unsigned long long>(res.fingerprint));
@@ -346,7 +347,17 @@ std::string RunResult::to_json() const {
     if (i) s += ',';
     s += std::to_string(latency_ticks[i]);
   }
-  s += "]}";
+  s += "]";
+  if (!ipc_rtt_ns.empty()) {
+    s += ",\"ipc_rtt_us\":[";
+    char b[32];
+    for (size_t i = 0; i < ipc_rtt_ns.size(); ++i) {
+      std::snprintf(b, sizeof b, "%s%.1f", i ? "," : "", static_cast<double>(ipc_rtt_ns[i]) / 1000.0);
+      s += b;
+    }
+    s += "]";
+  }
+  s += "}";
   return s;
 }
 

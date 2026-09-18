@@ -400,6 +400,7 @@ bool ProcessEndpoint::wait_response(uint64_t seq, int64_t deadline) {
 
 void ProcessEndpoint::reset(const sdk::EpisodeContext& ctx) {
   last_ctx_ = ctx;
+  rtt_mark_ = stats_.overhead_ns.size();
   if (!lim_.container_image.empty()) {
     // The sandbox sees only the directory holding this scenario's pack.
     std::string pack(ctx.pack_path);
@@ -435,6 +436,7 @@ PlanResult ProcessEndpoint::plan(const sdk::Observation& obs, sdk::Trajectory& o
     if (elapsed <= budget_ns) {
       stats_.round_trip_ns.push_back(elapsed);
       stats_.host_compute_ns.push_back(resp_->host_compute_ns);
+      stats_.overhead_ns.push_back(elapsed - resp_->host_compute_ns);
       return outcome(PlanOutcome::OnTime, elapsed);
     }
     return outcome(PlanOutcome::Late, elapsed);

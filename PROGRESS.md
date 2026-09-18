@@ -47,7 +47,7 @@ Phases 1 and 2 complete. Next: Phase 3 (compute in the loop).
   minio-go) with hash verification, refetch-once, quarantine.
 - Trace sampling: flagged scenarios + 2% deterministic sample; failed uploads
   spooled locally and retried.
-- Go tests (orchestrator/internal/dist): chaos kill-a-third, Postgres outage,
+- Go tests (orchestrator/pkg/dist): chaos kill-a-third, Postgres outage,
   object store outage, corrupt pack quarantine, duplicate delivery.
 - bench/suite_latency.py: 1,000 scenarios x 2 versions, 8 workers:
   cold p95 14.9 s, warm p95 0.6 s.

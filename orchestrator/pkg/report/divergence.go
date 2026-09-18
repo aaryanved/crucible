@@ -2,7 +2,7 @@ package report
 
 import "math"
 
-import "github.com/aaryanved/crucible/orchestrator/internal/engine"
+import "github.com/aaryanved/crucible/orchestrator/pkg/engine"
 
 // Divergence mirrors aggregator/crucible_agg/compare.py:divergence: a signed
 // per-scenario score, positive when B is worse than A. Weights and scales

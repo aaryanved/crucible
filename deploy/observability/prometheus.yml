@@ -1,0 +1,16 @@
+global:
+  scrape_interval: 15s
+  evaluation_interval: 15s
+
+rule_files:
+  - alerts.yml
+
+scrape_configs:
+  - job_name: crucible-api          # orchestrator + API: queue depth, cache, alerts
+    static_configs:
+      - targets: ["api:8080"]
+  - job_name: crucible-worker
+    dns_sd_configs:                  # every worker replica serves /metrics on 9100
+      - names: ["worker"]
+        type: A
+        port: 9100

@@ -12,15 +12,15 @@ import (
 	"github.com/nats-io/nats.go"
 	"github.com/nats-io/nats.go/jetstream"
 
-	"github.com/aaryanved/crucible/orchestrator/internal/dist"
-	"github.com/aaryanved/crucible/orchestrator/internal/engine"
-	"github.com/aaryanved/crucible/orchestrator/internal/objstore"
-	"github.com/aaryanved/crucible/orchestrator/internal/queue"
-	"github.com/aaryanved/crucible/orchestrator/internal/report"
-	"github.com/aaryanved/crucible/orchestrator/internal/runner"
-	"github.com/aaryanved/crucible/orchestrator/internal/suite"
-	"github.com/aaryanved/crucible/orchestrator/internal/telemetry"
-	"github.com/aaryanved/crucible/orchestrator/internal/worker"
+	"github.com/aaryanved/crucible/orchestrator/pkg/dist"
+	"github.com/aaryanved/crucible/orchestrator/pkg/engine"
+	"github.com/aaryanved/crucible/orchestrator/pkg/objstore"
+	"github.com/aaryanved/crucible/orchestrator/pkg/queue"
+	"github.com/aaryanved/crucible/orchestrator/pkg/report"
+	"github.com/aaryanved/crucible/orchestrator/pkg/runner"
+	"github.com/aaryanved/crucible/orchestrator/pkg/suite"
+	"github.com/aaryanved/crucible/orchestrator/pkg/telemetry"
+	"github.com/aaryanved/crucible/orchestrator/pkg/worker"
 )
 
 func envOr(k, def string) string {
