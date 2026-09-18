@@ -37,7 +37,7 @@ class BicycleModel {
 // feed-forward plus pure-pursuit steering. Stateless; all inputs explicit.
 struct TrackerGains {
   double kv = 1.2;              // speed error gain, 1/s
-  double preview_s = 0.2;       // longitudinal preview time
+  double preview_s = 0.0;       // longitudinal preview; >0 double-counts feed-forward
   double ld_min = 4.0;          // pure-pursuit lookahead floor, m
   double ld_gain = 0.6;         // lookahead per m/s
 };

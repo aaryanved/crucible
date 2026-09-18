@@ -64,6 +64,8 @@ EgoCommand track_trajectory(const EgoState& ego, const sdk::Trajectory& tr, int6
                             const TrackerGains& g) {
   EgoCommand cmd;
   if (tr.num_points <= 0) { cmd.a = -3.0; cmd.steer = ego.steer; return cmd; }
+  // Feed-forward and speed error both at the current trajectory time, so a
+  // new plan that starts from the measured state produces no command step.
   double v_ref, a_ref;
   sample(tr, age_us + static_cast<int64_t>(g.preview_s * 1e6), v_ref, a_ref);
   cmd.a = a_ref + g.kv * (v_ref - ego.v);

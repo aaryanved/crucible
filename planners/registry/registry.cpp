@@ -3,16 +3,18 @@
 #include <chrono>
 #include <stdexcept>
 
+#include "../pdm_baseline/pdm_planner.hpp"
+
 namespace crucible::planners {
 
-std::vector<std::string> planner_names() { return {"straight"}; }
+std::vector<std::string> planner_names() { return {"straight", "pdm"}; }
 
 std::unique_ptr<sdk::Planner> make_planner(const std::string& spec) {
   const auto colon = spec.find(':');
   const std::string name = spec.substr(0, colon);
   const std::string config = colon == std::string::npos ? "" : spec.substr(colon + 1);
-  (void)config;
   if (name == "straight") return make_straight();
+  if (name == "pdm") return make_pdm(config);
   throw std::runtime_error("unknown planner: " + name);
 }
 
