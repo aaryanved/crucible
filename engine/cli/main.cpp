@@ -169,8 +169,10 @@ int cmd_run(const Args& a) {
   es.limits.cpu_cores = a.has("cpu-cores") ? std::stod(a.get("cpu-cores")) : 0.0;
   es.limits.memory_bytes = a.num("mem-mb", 0) << 20;
   es.limits.hard_kill_ns = a.num("hard-kill-ms", 1000) * 1'000'000;
-  es.limits.container_image = a.get("image");
-  es.limits.seccomp_profile = a.get("seccomp");
+  if (es.isolation == "container") {
+    es.limits.container_image = a.get("image");
+    es.limits.seccomp_profile = a.get("seccomp");
+  }
 
   SimConfig cfg;
   cfg.budget_us = a.num("budget-ms", 100) * 1000;
@@ -311,8 +313,10 @@ int cmd_serve(const Args&) {
       es.limits.cpu_cores = t.has("cpu_millicores") ? static_cast<double>(t.num("cpu_millicores", 0)) / 1000.0 : 0.0;
       es.limits.memory_bytes = t.num("mem_mb", 0) << 20;
       es.limits.hard_kill_ns = t.num("hard_kill_ms", 1000) * 1'000'000;
-      es.limits.container_image = t.str("image");
-      es.limits.seccomp_profile = t.str("seccomp");
+      if (es.isolation == "container") {
+        es.limits.container_image = t.str("image");
+        es.limits.seccomp_profile = t.str("seccomp");
+      }
       const std::string key = es.planner + "|" + es.isolation + "|" + std::to_string(es.limits.cpu_cores) + "|" +
                               std::to_string(es.limits.memory_bytes) + "|" + std::to_string(es.limits.hard_kill_ns) + "|" + es.limits.container_image;
       auto& ep = endpoints[key];

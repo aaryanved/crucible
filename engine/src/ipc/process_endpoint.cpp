@@ -287,16 +287,21 @@ void ProcessEndpoint::spawn_container(const std::string& shm_name) {
     args.push_back("--memory-swap");
     args.push_back(std::to_string(lim_.memory_bytes));
   }
-  // IPC: share the engine container's namespace, or bind the one channel.
+  // When the engine itself runs in a container (the worker deployment), the
+  // planner joins its IPC namespace and sees its volumes read-only, so paths
+  // are identical on both sides. On a bare Linux host, bind the one channel
+  // and the pack directory instead.
   if (const char* eng = std::getenv("CRUCIBLE_ENGINE_CONTAINER")) {
     args.push_back("--ipc=container:" + std::string(eng));
+    args.push_back("--volumes-from");
+    args.push_back(std::string(eng) + ":ro");
   } else {
     args.push_back("-v");
     args.push_back(shm_path + ":" + shm_path);
-  }
-  if (!mount_dir_.empty()) {
-    args.push_back("-v");
-    args.push_back(mount_dir_ + ":" + mount_dir_ + ":ro");
+    if (!mount_dir_.empty()) {
+      args.push_back("-v");
+      args.push_back(mount_dir_ + ":" + mount_dir_ + ":ro");
+    }
   }
   args.push_back(lim_.container_image);
   args.push_back("crucible-planner-host");

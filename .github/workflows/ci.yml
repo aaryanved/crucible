@@ -50,3 +50,19 @@ jobs:
         run: |
           ./build/bin/crucible-sim gen-suite --out data/suites/synthetic-200 --count 200 --seed-base 1000
           ./bin/crucible run --suite synthetic-200 --planner pdm --workers 4
+
+  sandbox:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: build planner and worker images
+        run: |
+          docker build -f deploy/docker/planner.Dockerfile -t crucible-planner:dev .
+          docker build -f deploy/docker/worker.Dockerfile -t crucible-worker:dev .
+      - name: sandbox acceptance (escape probe, hang, OOM, result equality)
+        run: |
+          mkdir -p suite
+          docker run --rm -v "$PWD/suite:/suite" --entrypoint crucible-sim crucible-worker:dev gen-suite --out /suite --count 3
+          docker run --rm --name crucible-sandbox-ci --ipc=shareable -e CRUCIBLE_ENGINE_CONTAINER=crucible-sandbox-ci \
+            -v /var/run/docker.sock:/var/run/docker.sock -v "$PWD/suite:/suite:ro" \
+            --entrypoint test-sandbox crucible-worker:dev
