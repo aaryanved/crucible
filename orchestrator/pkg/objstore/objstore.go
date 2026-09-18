@@ -50,7 +50,13 @@ func Open(url string) (Store, error) {
 				secure = v != "false"
 			}
 		}
-		return NewS3(endpoint, bucket, os.Getenv("CRUCIBLE_S3_ACCESS_KEY"), os.Getenv("CRUCIBLE_S3_SECRET_KEY"), secure)
+		s, err := NewS3(endpoint, bucket, os.Getenv("CRUCIBLE_S3_ACCESS_KEY"), os.Getenv("CRUCIBLE_S3_SECRET_KEY"), secure)
+		if err != nil {
+			return nil, err
+		}
+		ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+		defer cancel()
+		return s, s.EnsureBucket(ctx)
 	}
 	return nil, fmt.Errorf("unsupported object store url %q", url)
 }

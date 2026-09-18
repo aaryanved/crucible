@@ -62,11 +62,26 @@ Phases 1 and 2 complete. Next: Phase 3 (compute in the loop).
   perception-latency regression (+2.5 pt collision rate); predicted n=615 at
   alpha/10; empirical power 0.95 at n, 0.11 at n/4.
 
+### Phase 6: reliability, security, observability (done)
+- isolation=container: no network, read-only rootfs, cap-drop ALL, seccomp
+  allowlist, pids limit, per-planner uid, docker-kill hard kill, OOM via
+  docker inspect. deploy/sandbox/test_sandbox.sh (CI job `sandbox`): escape
+  probe contained, identical results in/out, hang killed, OOM detected.
+- Threat model: docs/decisions/0009.
+- Prometheus metrics (queue depth, task duration, deadline miss rate, IPC
+  overhead, cache hit ratio, faults, mismatches, spools); OTel run/task spans;
+  Grafana dashboard as code; 4 alert rules with promtool unit tests.
+- API server (crucible api): runs, results, comparisons, decoded traces, SSE.
+- deploy/compose.yml: full stack verified (4 containerised workers, MinIO,
+  JetStream, Postgres, Prometheus scraping all targets, Jaeger spans).
+- docs/architecture.md (diagram + failure-mode test table), docs/determinism.md.
+
 ## Next
-- Phase 6: sandbox container, observability (dashboards, alerts), architecture doc.
+- Phase 7: web frontend (report, replay, latency strip, budget slider, SSE),
+  static precomputed demo + deploy.
 
 ## Decisions
-docs/decisions/0001-0008.
+docs/decisions/0001-0009.
 
 ## Environment notes
 - Toolchain via Homebrew: go, flatbuffers, postgresql@17, nats-server,

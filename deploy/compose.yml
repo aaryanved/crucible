@@ -1,0 +1,81 @@
+# Full local stack:  docker compose -f deploy/compose.yml up -d --scale worker=4
+#
+# Postgres, NATS JetStream, MinIO (S3-compatible, stands in for R2), the API,
+# workers, Prometheus, Grafana (http://localhost:3000, dashboard "Crucible")
+# and Jaeger for OpenTelemetry spans (http://localhost:16686).
+name: crucible
+
+x-crucible-env: &crucible-env
+  CRUCIBLE_DB: postgres://crucible:crucible@postgres:5432/crucible?sslmode=disable
+  CRUCIBLE_NATS: nats://nats:4222
+  CRUCIBLE_OBJECTS: s3://crucible?endpoint=minio:9000&secure=false
+  CRUCIBLE_S3_ACCESS_KEY: crucible
+  CRUCIBLE_S3_SECRET_KEY: crucible-secret
+  OTEL_EXPORTER_OTLP_ENDPOINT: http://jaeger:4318
+
+services:
+  postgres:
+    image: postgres:17
+    environment: {POSTGRES_USER: crucible, POSTGRES_PASSWORD: crucible, POSTGRES_DB: crucible}
+    volumes: [pg:/var/lib/postgresql/data]
+    ports: ["5433:5432"]
+    healthcheck: {test: ["CMD", "pg_isready", "-U", "crucible"], interval: 3s, retries: 20}
+
+  nats:
+    image: nats:2.11
+    command: ["-js", "-sd", "/data", "-m", "8222"]
+    volumes: [nats:/data]
+    ports: ["4222:4222"]
+
+  minio:
+    image: quay.io/minio/minio:latest
+    command: ["server", "/data", "--console-address", ":9001"]
+    environment: {MINIO_ROOT_USER: crucible, MINIO_ROOT_PASSWORD: crucible-secret}
+    volumes: [minio:/data]
+    ports: ["9000:9000", "9001:9001"]
+
+  minio-init:
+    image: quay.io/minio/mc:latest
+    depends_on: [minio]
+    entrypoint: ["sh", "-c", "until mc alias set m http://minio:9000 crucible crucible-secret; do sleep 1; done; mc mb -p m/crucible"]
+
+  api:
+    build: {context: .., dockerfile: deploy/docker/worker.Dockerfile}
+    image: crucible-worker:dev
+    command: ["api", "--addr", ":8080", "--bench-dir", "/srv/bench"]
+    environment: *crucible-env
+    volumes: ["../bench/out:/srv/bench:ro"]
+    depends_on:
+      postgres: {condition: service_healthy}
+      nats: {condition: service_started}
+      minio-init: {condition: service_completed_successfully}
+    ports: ["8080:8080"]
+
+  worker:
+    image: crucible-worker:dev
+    command: ["worker", "--slots", "2", "--metrics-addr", ":9100"]
+    environment:
+      <<: *crucible-env
+    # Only needed for isolation=container (sandboxed planner images):
+    # volumes: ["/var/run/docker.sock:/var/run/docker.sock"]
+    depends_on: [api]
+
+  prometheus:
+    image: prom/prometheus:latest
+    volumes: ["./observability:/etc/prometheus:ro"]
+    ports: ["9090:9090"]
+
+  grafana:
+    image: grafana/grafana:latest
+    environment: {GF_AUTH_ANONYMOUS_ENABLED: "true", GF_AUTH_ANONYMOUS_ORG_ROLE: Viewer}
+    volumes:
+      - ./observability/grafana/provisioning:/etc/grafana/provisioning:ro
+      - ./observability/grafana/dashboards:/var/lib/grafana/dashboards:ro
+    ports: ["3000:3000"]
+
+  jaeger:
+    image: jaegertracing/all-in-one:latest
+    environment: {COLLECTOR_OTLP_ENABLED: "true"}
+    ports: ["16686:16686", "4318:4318"]
+
+volumes: {pg: {}, nats: {}, minio: {}}
