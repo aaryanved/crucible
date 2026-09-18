@@ -1,0 +1,36 @@
+{
+  "defaultAction": "SCMP_ACT_ERRNO",
+  "defaultErrnoRet": 1,
+  "architectures": ["SCMP_ARCH_X86_64", "SCMP_ARCH_X86", "SCMP_ARCH_AARCH64"],
+  "syscalls": [
+    {
+      "comment": "Allowlist for crucible-planner-host: memory, time, futex waits on the shared channel, reading the scenario pack, threads for ONNX Runtime. No sockets, no process creation other than threads, no mounts, no ptrace.",
+      "names": [
+        "read", "readv", "pread64", "write", "writev", "openat", "close", "fstat", "newfstatat", "statx", "lseek",
+        "fcntl", "ioctl", "getdents64", "readlinkat", "faccessat", "faccessat2",
+        "mmap", "munmap", "mprotect", "mremap", "brk", "madvise", "membarrier", "mlock", "munlock",
+        "futex", "futex_waitv", "set_robust_list", "get_robust_list", "rseq", "set_tid_address",
+        "clock_gettime", "clock_getres", "clock_nanosleep", "nanosleep", "gettimeofday",
+        "sched_yield", "sched_getaffinity", "sched_setaffinity", "getcpu",
+        "rt_sigaction", "rt_sigprocmask", "rt_sigreturn", "sigaltstack", "tgkill", "gettid", "getpid", "getppid",
+        "getuid", "geteuid", "getgid", "getegid", "getresuid", "getresgid", "getgroups", "capget",
+        "prctl", "prlimit64", "getrusage", "sysinfo", "uname", "getrandom", "getcwd",
+        "execve", "execveat", "arch_prctl", "exit", "exit_group", "restart_syscall"
+      ],
+      "action": "SCMP_ACT_ALLOW"
+    },
+    {
+      "comment": "clone only for threads (CLONE_THREAD = 0x10000); fork-style clones are denied.",
+      "names": ["clone"],
+      "action": "SCMP_ACT_ALLOW",
+      "args": [{"index": 0, "value": 65536, "valueTwo": 65536, "op": "SCMP_CMP_MASKED_EQ"}],
+      "excludes": {"arches": ["s390", "s390x"]}
+    },
+    {
+      "comment": "clone3 takes its flags in a struct seccomp cannot inspect; return ENOSYS so libc falls back to clone.",
+      "names": ["clone3"],
+      "action": "SCMP_ACT_ERRNO",
+      "errnoRet": 38
+    }
+  ]
+}

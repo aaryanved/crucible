@@ -74,7 +74,6 @@ def plot(results: dict, path: str) -> None:
             ax.set_xscale("log")
             ax.set_xticks(BUDGETS)
             ax.set_xticklabels([str(b) for b in BUDGETS])
-            ax.invert_xaxis()
             ax.grid(alpha=0.3)
     axes[0].legend(fontsize=8)
     fig.suptitle(f"{results['planner'].split(':')[0]} at {results['cores']} core, policy {results['policy']}",

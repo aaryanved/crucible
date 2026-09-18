@@ -8,9 +8,17 @@
 //   crash:after=N            abort on the N-th call
 //   nondet                   perturb the plan with OS entropy (a stand-in for a
 //                            code change that breaks determinism)
+//   probe                    try to escape a sandbox on the first call (open a
+//                            socket, write to the root filesystem, exec a
+//                            shell); abort if any attempt succeeds
 //   spin:kiters=N            a fixed amount of CPU work per call (N thousand
 //                            iterations), so a CPU quota stretches its wall time
+#include <fcntl.h>
+#include <sys/socket.h>
+#include <unistd.h>
+
 #include <chrono>
+#include <cstdio>
 #include <cstdlib>
 #include <cstring>
 #include <memory>
@@ -58,6 +66,16 @@ class FaultPlanner final : public sdk::Planner {
       leaked_.push_back(block);
     } else if (kind_ == "crash") {
       if (calls_ >= static_cast<long>(opt(cfg_, "after", 5))) std::abort();
+    } else if (kind_ == "probe" && calls_ == 1) {
+      const int sock = ::socket(AF_INET, SOCK_STREAM, 0);
+      const int file = ::open("/crucible-probe", O_CREAT | O_WRONLY, 0644);
+      const pid_t child = ::fork();
+      if (child == 0) {
+        execl("/bin/sh", "sh", "-c", "true", nullptr);
+        _exit(127);
+      }
+      std::fprintf(stderr, "probe: socket=%d file=%d fork=%d\n", sock, file, child);
+      if (sock >= 0 || file >= 0 || child > 0) std::abort();
     } else if (kind_ == "spin") {
       const long n = static_cast<long>(opt(cfg_, "kiters", 100)) * 1000;
       volatile double sink = 0.0;

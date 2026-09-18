@@ -1,6 +1,7 @@
 #include "crucible/scenario.hpp"
 
 #include <algorithm>
+#include <filesystem>
 #include <fstream>
 #include <stdexcept>
 
@@ -80,7 +81,8 @@ Scenario parse_scenario(const uint8_t* data, size_t size, const std::string& ori
 
 Scenario load_scenario(const std::string& path) {
   auto buf = read_file(path);
-  return parse_scenario(buf.data(), buf.size(), path);
+  // Absolute, so a sandboxed planner resolves the same path.
+  return parse_scenario(buf.data(), buf.size(), std::filesystem::absolute(path).lexically_normal().string());
 }
 
 }  // namespace crucible

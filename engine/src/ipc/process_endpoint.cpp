@@ -15,6 +15,7 @@
 #include <fstream>
 #include <sstream>
 #include <stdexcept>
+#include <vector>
 
 #if defined(__APPLE__)
 #include <mach-o/dyld.h>
@@ -40,6 +41,33 @@ std::string read_text(const std::string& path) {
 }
 
 std::atomic<int> g_channel_counter{0};
+
+// Run a command to completion, returning its exit code and stdout.
+int run_cmd(const std::vector<std::string>& args, std::string* out = nullptr) {
+  int pipefd[2];
+  if (pipe(pipefd) != 0) return -1;
+  std::vector<const char*> argv;
+  for (auto& a : args) argv.push_back(a.c_str());
+  argv.push_back(nullptr);
+  const pid_t pid = fork();
+  if (pid == 0) {
+    dup2(pipefd[1], 1);
+    const int devnull = ::open("/dev/null", O_WRONLY);
+    if (devnull >= 0) dup2(devnull, 2);
+    ::close(pipefd[0]);
+    execvp(argv[0], const_cast<char* const*>(argv.data()));
+    _exit(127);
+  }
+  ::close(pipefd[1]);
+  char buf[4096];
+  ssize_t n;
+  while ((n = ::read(pipefd[0], buf, sizeof buf)) > 0)
+    if (out) out->append(buf, static_cast<size_t>(n));
+  ::close(pipefd[0]);
+  int st = 0;
+  waitpid(pid, &st, 0);
+  return WIFEXITED(st) ? WEXITSTATUS(st) : -1;
+}
 
 PlanResult outcome(PlanOutcome o, int64_t ns) {
   PlanResult r;
@@ -165,6 +193,7 @@ ProcessEndpoint::~ProcessEndpoint() {
     if (waitpid(pid_, &st, WNOHANG) == 0) kill_host();
     else pid_ = -1;
   }
+  if (!container_.empty()) run_cmd({"docker", "rm", "-f", container_});
   Cgroups::instance().remove(cgroup_);
 }
 
@@ -175,6 +204,10 @@ void ProcessEndpoint::spawn() {
   mem_high_water_ = 0;
   dead_fault_oom_ = false;
 
+  if (!lim_.container_image.empty()) {
+    spawn_container(name);
+    return;
+  }
   if (!cgroup_.empty()) Cgroups::instance().remove(cgroup_);
   cgroup_.clear();
   if ((lim_.cpu_cores > 0.0 || lim_.memory_bytes > 0) && Cgroups::instance().available())
@@ -221,8 +254,96 @@ void ProcessEndpoint::spawn() {
   }
 }
 
+void ProcessEndpoint::spawn_container(const std::string& shm_name) {
+#if !defined(__linux__)
+  (void)shm_name;
+  throw std::runtime_error("container isolation needs a Linux engine host");
+#else
+  static std::atomic<int> uid_counter{0};
+  planner_uid_ = 100000 + uid_counter.fetch_add(1) % 50000;
+  // Only this planner's uid may open its channel.
+  const std::string shm_path = "/dev/shm" + shm_name;
+  if (chown(shm_path.c_str(), static_cast<uid_t>(planner_uid_), static_cast<gid_t>(planner_uid_)) != 0)
+    throw std::runtime_error("chown " + shm_path + ": " + std::strerror(errno));
+  container_ = std::string("crucible-planner") + std::string(shm_name).substr(4);
+  const std::string uid = std::to_string(planner_uid_);
+  std::vector<std::string> args = {
+      "docker", "run", "--name", container_, "--network", "none", "--read-only", "--cap-drop", "ALL",
+      "--security-opt", "no-new-privileges", "--pids-limit", std::to_string(lim_.pids_limit),
+      "--user", uid + ":" + uid, "--tmpfs", "/tmp:size=16m,mode=1777", "--log-driver", "none"};
+  if (!lim_.seccomp_profile.empty()) {
+    args.push_back("--security-opt");
+    args.push_back("seccomp=" + lim_.seccomp_profile);
+  }
+  if (lim_.cpu_cores > 0.0) {
+    char c[32];
+    std::snprintf(c, sizeof c, "%.3f", lim_.cpu_cores);
+    args.push_back("--cpus");
+    args.push_back(c);
+  }
+  if (lim_.memory_bytes > 0) {
+    args.push_back("--memory");
+    args.push_back(std::to_string(lim_.memory_bytes));
+    args.push_back("--memory-swap");
+    args.push_back(std::to_string(lim_.memory_bytes));
+  }
+  // IPC: share the engine container's namespace, or bind the one channel.
+  if (const char* eng = std::getenv("CRUCIBLE_ENGINE_CONTAINER")) {
+    args.push_back("--ipc=container:" + std::string(eng));
+  } else {
+    args.push_back("-v");
+    args.push_back(shm_path + ":" + shm_path);
+  }
+  if (!mount_dir_.empty()) {
+    args.push_back("-v");
+    args.push_back(mount_dir_ + ":" + mount_dir_ + ":ro");
+  }
+  args.push_back(lim_.container_image);
+  args.push_back("crucible-planner-host");
+  args.push_back("--shm");
+  args.push_back(shm_name);
+  args.push_back("--planner");
+  args.push_back(spec_);
+  std::vector<const char*> argv;
+  for (auto& a : args) argv.push_back(a.c_str());
+  argv.push_back(nullptr);
+  const pid_t pid = fork();
+  if (pid < 0) throw std::runtime_error("fork: " + std::string(std::strerror(errno)));
+  if (pid == 0) {
+    const int devnull = ::open("/dev/null", O_WRONLY);
+    if (devnull >= 0) { dup2(devnull, 1); dup2(devnull, 2); }
+    execvp(argv[0], const_cast<char* const*>(argv.data()));
+    _exit(127);
+  }
+  pid_ = pid;
+  const int64_t until = ipc::now_ns() + 30'000'000'000LL;
+  while ((*chan_)->host_ready.load(std::memory_order_acquire) == 0) {
+    int st;
+    if (waitpid(pid_, &st, WNOHANG) == pid_) {
+      pid_ = -1;
+      run_cmd({"docker", "rm", "-f", container_});
+      throw std::runtime_error("planner container exited during startup (" + lim_.container_image + ")");
+    }
+    if (ipc::now_ns() > until) {
+      kill_host();
+      throw std::runtime_error("planner container did not attach within 30 s");
+    }
+    usleep(1000);
+  }
+#endif
+}
+
 void ProcessEndpoint::kill_host() {
   if (pid_ <= 0) return;
+  if (!container_.empty()) {
+    // Killing the docker client does not stop the container; kill it by name.
+    run_cmd({"docker", "kill", container_});
+    int st;
+    waitpid(pid_, &st, 0);
+    run_cmd({"docker", "rm", "-f", container_});
+    pid_ = -1;
+    return;
+  }
   ::kill(pid_, SIGKILL);
   int st;
   waitpid(pid_, &st, 0);
@@ -243,6 +364,15 @@ bool ProcessEndpoint::reap_and_classify() {
   if (rss > mem_high_water_) mem_high_water_ = rss;
   const int64_t peak = Cgroups::memory_peak(cgroup_);
   if (peak > mem_high_water_) mem_high_water_ = peak;
+  if (!container_.empty()) {
+    // The docker client exits with the container's status; the kernel OOM
+    // killer is reported by the daemon.
+    std::string oom;
+    run_cmd({"docker", "inspect", "-f", "{{.State.OOMKilled}}", container_}, &oom);
+    dead_fault_oom_ = oom.rfind("true", 0) == 0 || (WIFEXITED(st) && WEXITSTATUS(st) == ipc::kHostExitOom);
+    run_cmd({"docker", "rm", "-f", container_});
+    return true;
+  }
   dead_fault_oom_ = (WIFEXITED(st) && WEXITSTATUS(st) == ipc::kHostExitOom) ||
                     (WIFSIGNALED(st) && WTERMSIG(st) == SIGKILL && Cgroups::oom_killed(cgroup_));
   return true;
@@ -265,6 +395,16 @@ bool ProcessEndpoint::wait_response(uint64_t seq, int64_t deadline) {
 
 void ProcessEndpoint::reset(const sdk::EpisodeContext& ctx) {
   last_ctx_ = ctx;
+  if (!lim_.container_image.empty()) {
+    // The sandbox sees only the directory holding this scenario's pack.
+    std::string pack(ctx.pack_path);
+    const size_t slash = pack.rfind('/');
+    const std::string dir = slash == std::string::npos ? "." : pack.substr(0, slash);
+    char real[4096];
+    const std::string abs = realpath(dir.c_str(), real) ? std::string(real) : dir;
+    if (abs != mount_dir_ && pid_ > 0) kill_host();
+    mount_dir_ = abs;
+  }
   if (pid_ <= 0) spawn();
   req_->kind = ipc::MsgKind::Reset;
   req_->seq = ++seq_;

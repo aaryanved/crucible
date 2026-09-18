@@ -10,6 +10,5 @@ dist/
 __pycache__/
 *.pyc
 /web/.vite/
-/bench/out/
 /pipelines/fbgen/
 /bin/

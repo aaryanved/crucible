@@ -24,6 +24,8 @@
 //   --cpu-cores F        process isolation: cgroup cpu.max quota in cores
 //   --mem-mb N           process isolation: memory limit
 //   --hard-kill-ms N     process isolation: kill a planner this long past its deadline
+//   --isolation container --image IMG [--seccomp PROFILE.json]
+//                        run the planner host in a locked-down container (Linux)
 //
 //   crucible-sim ipc-bench [--calls N] [--planner SPEC]: engine<->planner round trip
 #include <algorithm>
@@ -132,7 +134,11 @@ struct EndpointSpec {
 };
 
 std::unique_ptr<PlannerEndpoint> make_endpoint(const EndpointSpec& e) {
-  if (e.isolation == "process") return std::make_unique<ProcessEndpoint>(e.planner, e.limits);
+  if (e.isolation == "process" || e.isolation == "container") {
+    if (e.isolation == "container" && e.limits.container_image.empty())
+      throw std::runtime_error("container isolation needs an image");
+    return std::make_unique<ProcessEndpoint>(e.planner, e.limits);
+  }
   if (e.isolation != "inproc") throw std::runtime_error("unknown isolation " + e.isolation);
   return std::make_unique<planners::InProcessEndpoint>(e.planner);
 }
@@ -163,6 +169,8 @@ int cmd_run(const Args& a) {
   es.limits.cpu_cores = a.has("cpu-cores") ? std::stod(a.get("cpu-cores")) : 0.0;
   es.limits.memory_bytes = a.num("mem-mb", 0) << 20;
   es.limits.hard_kill_ns = a.num("hard-kill-ms", 1000) * 1'000'000;
+  es.limits.container_image = a.get("image");
+  es.limits.seccomp_profile = a.get("seccomp");
 
   SimConfig cfg;
   cfg.budget_us = a.num("budget-ms", 100) * 1000;
@@ -303,8 +311,10 @@ int cmd_serve(const Args&) {
       es.limits.cpu_cores = t.has("cpu_millicores") ? static_cast<double>(t.num("cpu_millicores", 0)) / 1000.0 : 0.0;
       es.limits.memory_bytes = t.num("mem_mb", 0) << 20;
       es.limits.hard_kill_ns = t.num("hard_kill_ms", 1000) * 1'000'000;
+      es.limits.container_image = t.str("image");
+      es.limits.seccomp_profile = t.str("seccomp");
       const std::string key = es.planner + "|" + es.isolation + "|" + std::to_string(es.limits.cpu_cores) + "|" +
-                              std::to_string(es.limits.memory_bytes) + "|" + std::to_string(es.limits.hard_kill_ns);
+                              std::to_string(es.limits.memory_bytes) + "|" + std::to_string(es.limits.hard_kill_ns) + "|" + es.limits.container_image;
       auto& ep = endpoints[key];
       if (!ep) ep = make_endpoint(es);
       RunResult r = simulate(sc, *ep, cfg);

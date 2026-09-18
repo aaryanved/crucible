@@ -23,6 +23,12 @@ struct SandboxLimits {
   // Hard wall-clock kill: a call still running this long after its deadline
   // kills the planner (fault planner_timeout).
   int64_t hard_kill_ns = 1'000'000'000;
+  // Container sandbox (Linux): run the planner host from this image with no
+  // network, a read-only rootfs, no capabilities, a seccomp allowlist and a
+  // per-planner uid. Empty = plain child process.
+  std::string container_image;
+  std::string seccomp_profile;  // path to a seccomp JSON profile
+  int pids_limit = 64;
 };
 
 // cgroup v2 support. On Linux with a writable, delegated /sys/fs/cgroup the
@@ -77,10 +83,14 @@ class ProcessEndpoint final : public PlannerEndpoint {
   bool dead_fault_oom_ = false;
   IpcStats stats_;
   sdk::EpisodeContext last_ctx_{};
+  std::string container_;   // docker container name when sandboxed
+  std::string mount_dir_;   // pack directory mounted into the container
+  int planner_uid_ = 0;
   std::unique_ptr<ipc::Request> req_;
   std::unique_ptr<ipc::Response> resp_;
 
   void spawn();
+  void spawn_container(const std::string& shm_name);
   void kill_host();
   // Reap a dead host; true if it died from an OOM kill.
   bool reap_and_classify();

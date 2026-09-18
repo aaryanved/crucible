@@ -16,7 +16,7 @@ std::unique_ptr<sdk::Planner> make_planner(const std::string& spec) {
   if (name == "straight") return make_straight();
   if (name == "pdm") return make_pdm(config);
   if (name == "sleep" || name == "hog" || name == "crash" || name == "spin" ||
-      name == "nondet") return make_fault_planner(name, config);
+      name == "nondet" || name == "probe") return make_fault_planner(name, config);
   throw std::runtime_error("unknown planner: " + name);
 }
 

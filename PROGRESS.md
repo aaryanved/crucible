@@ -25,7 +25,7 @@ Phases 1 and 2 complete. Next: Phase 3 (compute in the loop).
 - Tests: 23 engine tests incl. 200-scenario PDM stability; Go cache key tests.
 - Throughput (PDM, one core): 553x real time synthetic, 204x nuPlan.
 
-### Phase 3: compute in the loop (in progress)
+### Phase 3: compute in the loop (done)
 - Out-of-process planner host behind a shared-memory SPSC ring with futex
   wakeups (ipc-bench: p99 3 us round trip). Identical fingerprints to in-process.
 - cgroup v2 per-planner cpu.max / memory.max (engine moves itself into a leaf
@@ -36,6 +36,9 @@ Phases 1 and 2 complete. Next: Phase 3 (compute in the loop).
 - Determinism: macOS arm64, Debian (glibc) and Alpine (musl) produce the same
   suite digest for synthetic-200 and nuplan-200. determinism.yml workflow
   with a canary that must fail on a nondeterministic planner.
+- Budget sweep (bench/budget_sweep.py, bench/budget_sweep_pdm.png): PDM
+  high-fidelity config at 0.1 core; collision rate rises monotonically as the
+  budget falls 100 -> 10 ms (nuPlan 0.12 -> 0.47, synthetic 0.05 -> 0.09).
 
 ### Phase 4: distribution (done)
 - JetStream work queue with lease/heartbeat/redelivery; results stream back to
@@ -60,7 +63,6 @@ Phases 1 and 2 complete. Next: Phase 3 (compute in the loop).
   alpha/10; empirical power 0.95 at n, 0.11 at n/4.
 
 ## Next
-- Phase 3 leftover: commit budget sweep plot once bench/budget_sweep.py finishes.
 - Phase 6: sandbox container, observability (dashboards, alerts), architecture doc.
 
 ## Decisions
