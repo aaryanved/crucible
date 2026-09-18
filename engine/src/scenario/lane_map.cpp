@@ -1,0 +1,207 @@
+#include "crucible/lane_map.hpp"
+
+#include <algorithm>
+#include <stdexcept>
+
+#include "crucible/dmath.hpp"
+
+namespace crucible {
+
+namespace dm = dmath;
+
+void LaneMap::add_lane(Lane lane) {
+  if (lane.pts.size() < 2) throw std::runtime_error("lane needs >= 2 points");
+  lane.s.assign(lane.pts.size(), 0.0);
+  lane.seg_hdg.assign(lane.pts.size() - 1, 0.0);
+  for (size_t i = 1; i < lane.pts.size(); ++i) {
+    const double dx = lane.pts[i].x - lane.pts[i - 1].x;
+    const double dy = lane.pts[i].y - lane.pts[i - 1].y;
+    lane.s[i] = lane.s[i - 1] + dm::sqrt(dx * dx + dy * dy);
+    lane.seg_hdg[i - 1] = dm::atan2(dy, dx);
+  }
+  lane.length = lane.s.back();
+  lanes_.push_back(std::move(lane));
+}
+
+void LaneMap::finalize(double cell_size) {
+  std::sort(lanes_.begin(), lanes_.end(), [](const Lane& a, const Lane& b) { return a.id < b.id; });
+  int32_t max_id = 0;
+  for (auto& l : lanes_) max_id = std::max(max_id, l.id);
+  id_to_idx_.assign(static_cast<size_t>(max_id) + 1, -1);
+  for (size_t i = 0; i < lanes_.size(); ++i) id_to_idx_[static_cast<size_t>(lanes_[i].id)] = static_cast<int32_t>(i);
+
+  cell_ = cell_size;
+  bool first = true;
+  for (auto& l : lanes_) {
+    const double m = l.width;
+    for (auto& p : l.pts) {
+      if (first) { min_x_ = max_x_ = p.x; min_y_ = max_y_ = p.y; first = false; }
+      min_x_ = dm::min(min_x_, p.x - m); max_x_ = dm::max(max_x_, p.x + m);
+      min_y_ = dm::min(min_y_, p.y - m); max_y_ = dm::max(max_y_, p.y + m);
+    }
+  }
+  nx_ = static_cast<int32_t>((max_x_ - min_x_) / cell_) + 1;
+  ny_ = static_cast<int32_t>((max_y_ - min_y_) / cell_) + 1;
+
+  // Two passes to build a CSR list of segments whose corridor bbox touches
+  // each cell.
+  std::vector<std::vector<SegRef>> tmp(static_cast<size_t>(nx_) * static_cast<size_t>(ny_));
+  for (size_t li = 0; li < lanes_.size(); ++li) {
+    const Lane& l = lanes_[li];
+    const double m = l.width * 0.5 + 0.5;
+    for (size_t i = 0; i + 1 < l.pts.size(); ++i) {
+      const double x0 = dm::min(l.pts[i].x, l.pts[i + 1].x) - m;
+      const double x1 = dm::max(l.pts[i].x, l.pts[i + 1].x) + m;
+      const double y0 = dm::min(l.pts[i].y, l.pts[i + 1].y) - m;
+      const double y1 = dm::max(l.pts[i].y, l.pts[i + 1].y) + m;
+      const int32_t cx0 = std::max(0, static_cast<int32_t>((x0 - min_x_) / cell_));
+      const int32_t cx1 = std::min(nx_ - 1, static_cast<int32_t>((x1 - min_x_) / cell_));
+      const int32_t cy0 = std::max(0, static_cast<int32_t>((y0 - min_y_) / cell_));
+      const int32_t cy1 = std::min(ny_ - 1, static_cast<int32_t>((y1 - min_y_) / cell_));
+      for (int32_t cy = cy0; cy <= cy1; ++cy)
+        for (int32_t cx = cx0; cx <= cx1; ++cx)
+          tmp[static_cast<size_t>(cy) * static_cast<size_t>(nx_) + static_cast<size_t>(cx)].push_back(
+              {static_cast<int32_t>(li), static_cast<int32_t>(i)});
+    }
+  }
+  cell_start_.assign(tmp.size() + 1, 0);
+  for (size_t c = 0; c < tmp.size(); ++c) cell_start_[c + 1] = cell_start_[c] + static_cast<uint32_t>(tmp[c].size());
+  cell_segs_.clear();
+  cell_segs_.reserve(cell_start_.back());
+  for (auto& v : tmp) cell_segs_.insert(cell_segs_.end(), v.begin(), v.end());
+}
+
+const Lane* LaneMap::lane(int32_t id) const {
+  const int32_t i = lane_index(id);
+  return i < 0 ? nullptr : &lanes_[static_cast<size_t>(i)];
+}
+
+int32_t LaneMap::lane_index(int32_t id) const {
+  if (id < 0 || static_cast<size_t>(id) >= id_to_idx_.size()) return -1;
+  return id_to_idx_[static_cast<size_t>(id)];
+}
+
+Frenet LaneMap::project(int32_t lane_id, double x, double y, int32_t hint) const {
+  Frenet f;
+  const Lane* l = lane(lane_id);
+  if (!l) return f;
+  f.lane = lane_id;
+  const int32_t nseg = static_cast<int32_t>(l->pts.size()) - 1;
+  int32_t lo = 0, hi = nseg - 1;
+  if (hint >= 0 && nseg > 16) {  // local search window around the hint
+    lo = std::max(0, hint - 8);
+    hi = std::min(nseg - 1, hint + 8);
+  }
+  double best = 1e300;
+  for (int32_t i = lo; i <= hi; ++i) {
+    const Vec2& a = l->pts[static_cast<size_t>(i)];
+    const Vec2& b = l->pts[static_cast<size_t>(i) + 1];
+    const double ex = b.x - a.x, ey = b.y - a.y;
+    const double len2 = ex * ex + ey * ey;
+    double t = ((x - a.x) * ex + (y - a.y) * ey) / len2;
+    const double seg_len = l->s[static_cast<size_t>(i) + 1] - l->s[static_cast<size_t>(i)];
+    // Extrapolate past the polyline ends, clamp in between.
+    if (i != 0) t = dm::max(t, 0.0);
+    if (i != nseg - 1) t = dm::min(t, 1.0);
+    const double px = a.x + t * ex, py = a.y + t * ey;
+    const double dx = x - px, dy = y - py;
+    const double dist2 = dx * dx + dy * dy;
+    if (dist2 < best) {
+      best = dist2;
+      f.seg = i;
+      f.s = l->s[static_cast<size_t>(i)] + t * seg_len;
+      const double cross = ex * (y - a.y) - ey * (x - a.x);
+      const double dist = dm::sqrt(dist2);
+      f.d = cross >= 0.0 ? dist : -dist;
+      f.heading = l->seg_hdg[static_cast<size_t>(i)];
+    }
+  }
+  if (hint >= 0 && nseg > 16 && (f.seg == lo || f.seg == hi) && lo != 0 && hi != nseg - 1) {
+    return project(lane_id, x, y, -1);  // hint was stale; fall back to a full scan
+  }
+  return f;
+}
+
+Frenet LaneMap::nearest(double x, double y, double heading_hint, bool use_heading) const {
+  Frenet best;
+  double best_cost = 1e300;
+  for (const Lane& l : lanes_) {  // lanes_ is sorted by id
+    Frenet f = project(l.id, x, y);
+    double cost = dm::abs(f.d);
+    if (f.s < 0.0) cost += -f.s;
+    if (f.s > l.length) cost += f.s - l.length;
+    if (use_heading) cost += 4.0 * dm::abs(dm::wrap_angle(f.heading - heading_hint));
+    if (cost < best_cost) { best_cost = cost; best = f; }
+  }
+  return best;
+}
+
+void LaneMap::eval(int32_t lane_id, double s, double d, double& x, double& y, double& heading) const {
+  const Lane* l = lane(lane_id);
+  if (!l) { x = y = heading = 0.0; return; }
+  const size_t n = l->pts.size();
+  size_t i;
+  if (s <= 0.0) {
+    i = 0;
+  } else if (s >= l->length) {
+    i = n - 2;
+  } else {
+    i = static_cast<size_t>(std::upper_bound(l->s.begin(), l->s.end(), s) - l->s.begin()) - 1;
+    if (i > n - 2) i = n - 2;
+  }
+  const double h = l->seg_hdg[i];
+  double sh, ch;
+  dm::sincos(h, sh, ch);
+  const double ds = s - l->s[i];
+  x = l->pts[i].x + ds * ch - d * sh;
+  y = l->pts[i].y + ds * sh + d * ch;
+  heading = h;
+}
+
+bool LaneMap::in_segment_corridor(const Lane& l, int32_t seg, double x, double y) const {
+  const Vec2& a = l.pts[static_cast<size_t>(seg)];
+  const Vec2& b = l.pts[static_cast<size_t>(seg) + 1];
+  const double ex = b.x - a.x, ey = b.y - a.y;
+  const double len2 = ex * ex + ey * ey;
+  double t = ((x - a.x) * ex + (y - a.y) * ey) / len2;
+  if (t < 0.0 || t > 1.0) {
+    // Allow the corridor to continue into the joint between segments, but
+    // not past the lane ends.
+    const bool end = (t < 0.0 && seg == 0) || (t > 1.0 && seg + 2 == static_cast<int32_t>(l.pts.size()));
+    if (end) return false;
+    t = dm::clamp(t, 0.0, 1.0);
+  }
+  const double px = a.x + t * ex - x, py = a.y + t * ey - y;
+  const double hw = l.width * 0.5;
+  return px * px + py * py <= hw * hw;
+}
+
+bool LaneMap::drivable(double x, double y) const {
+  if (x < min_x_ || y < min_y_ || x > max_x_ || y > max_y_) return false;
+  const size_t cx = static_cast<size_t>((x - min_x_) / cell_);
+  const size_t cy = static_cast<size_t>((y - min_y_) / cell_);
+  if (cx >= static_cast<size_t>(nx_) || cy >= static_cast<size_t>(ny_)) return false;
+  const size_t c = cy * static_cast<size_t>(nx_) + cx;
+  for (uint32_t k = cell_start_[c]; k < cell_start_[c + 1]; ++k) {
+    const SegRef& r = cell_segs_[k];
+    if (in_segment_corridor(lanes_[static_cast<size_t>(r.lane_idx)], r.seg, x, y)) return true;
+  }
+  return false;
+}
+
+double LaneMap::speed_limit_at(double x, double y) const {
+  if (x < min_x_ || y < min_y_ || x > max_x_ || y > max_y_) return 0.0;
+  const size_t cx = static_cast<size_t>((x - min_x_) / cell_);
+  const size_t cy = static_cast<size_t>((y - min_y_) / cell_);
+  if (cx >= static_cast<size_t>(nx_) || cy >= static_cast<size_t>(ny_)) return 0.0;
+  const size_t c = cy * static_cast<size_t>(nx_) + cx;
+  double lim = 0.0;
+  for (uint32_t k = cell_start_[c]; k < cell_start_[c + 1]; ++k) {
+    const SegRef& r = cell_segs_[k];
+    const Lane& l = lanes_[static_cast<size_t>(r.lane_idx)];
+    if (in_segment_corridor(l, r.seg, x, y)) lim = dm::max(lim, l.speed_limit);
+  }
+  return lim;
+}
+
+}  // namespace crucible

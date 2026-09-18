@@ -1,0 +1,13 @@
+/build*/
+/.venv/
+/data/
+/out/
+node_modules/
+dist/
+*.crtr.zst
+*.tmp
+.DS_Store
+__pycache__/
+*.pyc
+/web/.vite/
+/bench/out/

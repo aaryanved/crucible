@@ -1,0 +1,41 @@
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "crucible/lane_map.hpp"
+#include "crucible/types.hpp"
+
+namespace crucible {
+
+enum class AgentType : int32_t { Vehicle = 0, Pedestrian = 1, Cyclist = 2, Static = 3 };
+
+struct AgentTrack {
+  int32_t id = 0;
+  AgentType type = AgentType::Vehicle;
+  double length = 4.5, width = 1.9;
+  bool reactive = true;
+  std::vector<AgentState> states;  // at Scenario::log_dt_us spacing
+};
+
+struct Scenario {
+  std::string id, category, source;
+  uint64_t seed = 0;
+  int64_t log_dt_us = 100'000;
+  int64_t duration_us = 0;
+  LaneMap map;
+  double ego_length = 4.8, ego_width = 2.0, ego_wheelbase = 2.9;
+  std::vector<EgoState> ego_log;
+  std::vector<int32_t> route;
+  std::vector<AgentTrack> agents;  // sorted by id
+  std::string pack_path;
+};
+
+// Loads and verifies a scenario pack. Throws std::runtime_error on a
+// malformed or truncated pack.
+Scenario load_scenario(const std::string& path);
+Scenario parse_scenario(const uint8_t* data, size_t size, const std::string& origin);
+std::vector<uint8_t> read_file(const std::string& path);
+
+}  // namespace crucible

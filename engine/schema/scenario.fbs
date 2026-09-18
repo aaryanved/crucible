@@ -1,0 +1,79 @@
+// Crucible scenario pack schema.
+//
+// A pack is a single FlatBuffers blob holding one scenario: a lane-graph map,
+// the logged ego trajectory (the "human" reference), and logged background
+// agents. All positions are metres in a local ENU frame, headings are radians
+// counter-clockwise from +x, times are integer microseconds.
+
+namespace crucible.fb;
+
+struct Vec2 {
+  x: double;
+  y: double;
+}
+
+enum AgentType : byte { Vehicle = 0, Pedestrian = 1, Cyclist = 2, Static = 3 }
+
+table Lane {
+  id: int32;
+  centerline: [Vec2];         // polyline, at least 2 points
+  width: double;              // metres
+  speed_limit: double;        // m/s
+  left_neighbor: int32 = -1;  // lane id or -1
+  right_neighbor: int32 = -1;
+  successors: [int32];
+}
+
+table Map {
+  lanes: [Lane];
+}
+
+struct AgentState {
+  x: double;
+  y: double;
+  heading: double;
+  vx: double;
+  vy: double;
+  valid: bool;
+}
+
+table Agent {
+  id: int32;
+  type: AgentType;
+  length: double;
+  width: double;
+  // Logged states at scenario.log_dt_us spacing, same length as ego_log.
+  states: [AgentState];
+  // Reactive agents are simulated with IDM/MOBIL once the run starts;
+  // non-reactive agents replay the log verbatim.
+  reactive: bool = true;
+}
+
+struct EgoState {
+  x: double;
+  y: double;
+  heading: double;
+  v: double;
+  a: double;
+  steer: double;
+}
+
+table Scenario {
+  id: string (required);
+  category: string;
+  source: string;            // "synthetic", "nuplan", "waymo"
+  seed: uint64;
+  log_dt_us: int64 = 100000; // spacing of logged samples
+  duration_us: int64;
+  map: Map;
+  ego_length: double = 4.8;
+  ego_width: double = 2.0;
+  ego_wheelbase: double = 2.9;
+  ego_log: [EgoState];       // the human reference drive
+  ego_route: [int32];        // lane ids the ego is expected to follow
+  agents: [Agent];
+}
+
+root_type Scenario;
+file_identifier "CRSC";
+file_extension "crsc";

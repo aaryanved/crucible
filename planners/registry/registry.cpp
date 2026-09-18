@@ -1,0 +1,31 @@
+#include "registry.hpp"
+
+#include <chrono>
+#include <stdexcept>
+
+namespace crucible::planners {
+
+std::vector<std::string> planner_names() { return {"straight"}; }
+
+std::unique_ptr<sdk::Planner> make_planner(const std::string& spec) {
+  const auto colon = spec.find(':');
+  const std::string name = spec.substr(0, colon);
+  const std::string config = colon == std::string::npos ? "" : spec.substr(colon + 1);
+  (void)config;
+  if (name == "straight") return make_straight();
+  throw std::runtime_error("unknown planner: " + name);
+}
+
+InProcessEndpoint::InProcessEndpoint(std::string spec) : spec_(std::move(spec)), planner_(make_planner(spec_)) {}
+
+PlanResult InProcessEndpoint::plan(const sdk::Observation& obs, sdk::Trajectory& out, int64_t budget_ns) {
+  const auto t0 = std::chrono::steady_clock::now();
+  planner_->plan(obs, out);
+  const auto t1 = std::chrono::steady_clock::now();
+  PlanResult r;
+  r.elapsed_ns = std::chrono::duration_cast<std::chrono::nanoseconds>(t1 - t0).count();
+  r.outcome = r.elapsed_ns <= budget_ns ? PlanOutcome::OnTime : PlanOutcome::Late;
+  return r;
+}
+
+}  // namespace crucible::planners

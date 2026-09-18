@@ -1,0 +1,88 @@
+// The closed-loop simulator.
+//
+// Virtual time advances in fixed 10 ms ticks. At each planning tick the
+// simulator builds an observation and asks the planner endpoint for a
+// trajectory. The endpoint reports the real wall-clock time the planner
+// took; that is the only wall-clock quantity that enters the simulation,
+// and it enters only after quantisation:
+//
+//   latency_ticks = max(1, ceil(elapsed / tick))
+//   on time  (elapsed <= budget): trajectory takes effect at issue + latency_ticks
+//   late     (elapsed >  budget): the miss policy engages at issue + deadline_ticks
+//
+// While a call is (virtually) in flight the planner is busy; a planning
+// tick that falls inside that window is skipped and counted as a miss.
+#pragma once
+
+#include <cstdint>
+#include <string>
+#include <vector>
+
+#include "crucible/ego_model.hpp"
+#include "crucible/metrics.hpp"
+#include "crucible/planner_sdk.hpp"
+#include "crucible/scenario.hpp"
+
+namespace crucible {
+
+enum class MissPolicy : uint8_t { ReuseLast = 1, Hold = 2, Fallback = 3 };
+const char* to_string(MissPolicy p);
+bool parse_miss_policy(const std::string& s, MissPolicy& out);
+
+enum class PlanOutcome : uint8_t { OnTime = 0, Late = 1, Skipped = 2, Crashed = 3, Timeout = 4, Oom = 5 };
+
+struct PlanResult {
+  PlanOutcome outcome = PlanOutcome::OnTime;
+  int64_t elapsed_ns = 0;
+};
+
+// Something that answers planning requests: an in-process planner object or
+// a sandboxed planner process behind the shared-memory ring.
+class PlannerEndpoint {
+ public:
+  virtual ~PlannerEndpoint() = default;
+  virtual std::string name() const = 0;
+  virtual std::string digest() const { return name(); }
+  virtual void reset(const sdk::EpisodeContext& ctx) = 0;
+  virtual PlanResult plan(const sdk::Observation& obs, sdk::Trajectory& out, int64_t budget_ns) = 0;
+  // Peak resident memory of the planner, if known (bytes).
+  virtual int64_t memory_high_water() const { return 0; }
+};
+
+struct SimConfig {
+  int64_t plan_period_us = 100'000;
+  int64_t budget_us = 100'000;
+  MissPolicy miss_policy = MissPolicy::ReuseLast;
+  bool reactive_agents = true;
+  uint64_t seed = 0;
+  bool record_trace = false;
+  // When non-empty, replaces measured latencies with a recorded sequence
+  // (RunResult::latency_ticks). Reproduces a recorded run bit-for-bit
+  // regardless of the host's speed.
+  std::vector<int32_t> latency_replay;
+  int64_t max_ticks = -1;  // truncate the scenario (testing)
+  // Called with true just before the first tick and false after the last;
+  // lets tests assert properties of the tick loop alone.
+  void (*loop_probe)(bool entering) = nullptr;
+};
+
+struct RunResult {
+  std::string scenario_id;
+  std::string planner;
+  Metrics metrics;
+  uint64_t fingerprint = 0;
+  int64_t ticks = 0;
+  std::string fault;  // "", planner_timeout, planner_oom, planner_crash
+  // One entry per planning tick: >0 on time (latency ticks), <0 late (the
+  // number of ticks the planner stayed busy), 0 skipped because busy.
+  std::vector<int32_t> latency_ticks;
+  std::vector<int64_t> latency_ns;     // raw measurements
+  int64_t planner_mem_high_water = 0;
+  double wall_seconds = 0.0;
+  std::vector<uint8_t> trace;  // uncompressed trace if recorded
+  std::string to_json() const;
+};
+
+RunResult simulate(const Scenario& sc, PlannerEndpoint& planner, const SimConfig& cfg);
+
+}  // namespace crucible

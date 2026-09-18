@@ -1,0 +1,23 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  engine:
+    runs-on: ubuntu-24.04
+    steps:
+      - uses: actions/checkout@v4
+      - name: deps
+        run: sudo apt-get update && sudo apt-get install -y libzstd-dev flatbuffers-compiler libflatbuffers-dev ninja-build
+      - name: configure
+        run: cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCRUCIBLE_WITH_ONNX=OFF
+      - name: build
+        run: cmake --build build
+      - name: unit tests
+        run: ctest --test-dir build --output-on-failure
+      - name: phase-1 smoke (10 repeated runs, identical fingerprints)
+        run: |
+          ./build/engine/cli/crucible-sim gen-suite --out data/suites/ci-20 --count 20
+          ./build/engine/cli/crucible-sim run --suite-dir data/suites/ci-20 --planner straight --repeat 10 --trace-dir out/traces
