@@ -73,6 +73,8 @@ class MetricsAccumulator {
   double start_s_ = 0.0, last_s_ = 0.0;
   bool have_prev_ = false;
   int32_t prev_front_lane_ = -1;
+  double prev_front_s_ = 0.0;
+  bool have_front_ = false;  // the start position never counts as a crossing
 
   double expert_arclength(double x, double y);
   double compute_ttc(const EgoState& ego, const AgentSim& agents) const;

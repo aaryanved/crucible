@@ -15,7 +15,8 @@ windows share 5 s). A window is kept if the ego moves at least
   path, projected from WGS84 to UTM 11N and shifted to a local origin;
   neighbours from lane-group ordering, successors from connector topology;
 * signals: traffic-light status per lane connector (green/yellow/red),
-  one state per sample, carrying the last report forward;
+  one state per sample, carrying the last report forward, with the stop
+  line's position along the connector from the map's stop polygons;
 * category: the most frequent non-trivial scenario tag in the window.
 
 Pack bytes are written with the FlatBuffers Python runtime using code
@@ -41,8 +42,8 @@ sys.path.insert(0, os.path.join(HERE, "..", "fbgen"))
 from crucible.fb import Agent, EgoState, Lane, Map, Scenario, Signal, Vec2  # noqa: E402
 from crucible.fb import AgentState as FbAgentState  # noqa: E402
 
-WINDOW = 151            # samples, 15 s at 10 Hz
-LOG_DT_US = 100_000
+WINDOW = 151            # samples, 15 s at 10 Hz (--seconds changes it)
+MAX_AGENTS = 100
 FEET = 0.3048
 DEFAULT_LIMIT = 13.4    # m/s when the map has no limit
 CONNECTOR_WIDTH = 3.6
@@ -69,6 +70,21 @@ def gpkg_points(blob: bytes) -> list[tuple[float, float]]:
     return [(vals[i * dims], vals[i * dims + 1]) for i in range(n)]
 
 
+def gpkg_polygon_centroid(blob: bytes) -> tuple[float, float]:
+    """Mean of the exterior ring's vertices of a GeoPackage POLYGON (lon, lat)."""
+    flags = blob[3]
+    env = {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}[(flags >> 1) & 7]
+    wkb = blob[8 + env:]
+    bo = "<" if wkb[0] == 1 else ">"
+    gtype = struct.unpack(bo + "I", wkb[1:5])[0]
+    dims = 3 if gtype in (1003, 0x80000003) else 2
+    n = struct.unpack(bo + "I", wkb[9:13])[0]  # after ring count
+    vals = struct.unpack(bo + "d" * (n * dims), wkb[13:13 + 8 * n * dims])
+    xs = [vals[i * dims] for i in range(n - 1)]  # ring is closed: skip the repeat
+    ys = [vals[i * dims + 1] for i in range(n - 1)]
+    return sum(xs) / len(xs), sum(ys) / len(ys)
+
+
 class NuplanMap:
     def __init__(self, path: str):
         con = sqlite3.connect(path)
@@ -88,9 +104,24 @@ class NuplanMap:
                 "select lane_fid, lane_group_fid, lane_index, width, speed_limit_mps from lanes_polygons"):
             self.lane_info[int(fid)] = (int(group), int(index), (width or 12) * FEET, limit or DEFAULT_LIMIT)
         self.connectors = {}
-        for fid, exit_lane, entry_lane, limit in con.execute(
-                "select fid, exit_lane_fid, entry_lane_fid, speed_limit_mps from lane_connectors"):
+        stop_lines = {}
+        for fid, geom in con.execute("select fid, geom from stop_polygons"):
+            lon, lat = gpkg_polygon_centroid(geom)
+            stop_lines[int(fid)] = to_utm.transform(lon, lat)
+        # Where each signalled connector's stop line sits along it (metres).
+        self.stop_s: dict[int, float] = {}
+        for fid, exit_lane, entry_lane, limit, stops in con.execute(
+                "select fid, exit_lane_fid, entry_lane_fid, speed_limit_mps, traffic_light_stop_line_fids "
+                "from lane_connectors"):
             self.connectors[int(fid)] = (int(exit_lane), int(entry_lane), limit or DEFAULT_LIMIT)
+            path = self.paths.get(("conn", int(fid)))
+            pts = [stop_lines[int(t)] for t in (stops or "").split(",") if t.strip().isdigit() and int(t) in stop_lines]
+            if path is not None and pts:
+                seg = np.hypot(*np.diff(path, axis=0).T)
+                cum = np.concatenate([[0.0], np.cumsum(seg)])
+                best = min(pts, key=lambda p: ((path - p) ** 2).sum(1).min())
+                i = int(((path - best) ** 2).sum(1).argmin())
+                self.stop_s[int(fid)] = float(cum[i])
         self.keys = list(self.paths.keys())
         # Coarse index: bounding boxes for cropping.
         self.bbox = np.array([[p[:, 0].min(), p[:, 1].min(), p[:, 0].max(), p[:, 1].max()]
@@ -144,13 +175,14 @@ def window_boxes(con, tokens):
 SIGNAL = {"green": 1, "yellow": 2, "red": 3}
 
 
-def window_signals(con, tokens, id_of) -> list[tuple[int, list[int]]]:
+def window_signals(con, tokens, id_of, stop_s_of) -> list[tuple[int, list[int], float]]:
     """Per signalled lane connector in the crop, one state per sample.
     nuPlan reports statuses per lidar frame; a missing report carries the
     last known state forward (unknown before the first report)."""
     q = ",".join("?" * len(tokens))
     index = {t: i for i, t in enumerate(tokens)}
     seen: dict[int, list[int]] = {}
+    stop_s: dict[int, float] = {}
     for tok, conn, status in con.execute(
             f"select lidar_pc_token, lane_connector_id, status from traffic_light_status where lidar_pc_token in ({q})",
             tokens):
@@ -158,13 +190,14 @@ def window_signals(con, tokens, id_of) -> list[tuple[int, list[int]]]:
         if lid is None or status not in SIGNAL:
             continue
         seen.setdefault(lid, [0] * len(tokens))[index[tok]] = SIGNAL[status]
+        stop_s[lid] = stop_s_of.get(int(conn), 0.0)
     out = []
     for lid in sorted(seen):
         st, last = seen[lid], 0
         for i, v in enumerate(st):
             last = v or last
             st[i] = last
-        out.append((lid, st))
+        out.append((lid, st, stop_s[lid]))
     return out
 
 
@@ -255,7 +288,7 @@ def build_pack(sid, category, seed, ego, agents, lanes, signals=()) -> bytes:
     agents_vec = b.EndVector()
 
     sig_offsets = []
-    for lid, states in signals:
+    for lid, states, stop_s in signals:
         Signal.StartStatesVector(b, len(states))
         for v in reversed(states):
             b.PrependUint8(v)
@@ -263,6 +296,7 @@ def build_pack(sid, category, seed, ego, agents, lanes, signals=()) -> bytes:
         Signal.Start(b)
         Signal.AddLane(b, lid)
         Signal.AddStates(b, sv)
+        Signal.AddStopS(b, stop_s)
         sig_offsets.append(Signal.End(b))
     Scenario.StartSignalsVector(b, len(sig_offsets))
     for o in reversed(sig_offsets):
@@ -345,17 +379,13 @@ def convert_window(nmap, con, tracks, frames, log_name, start, seed):
     for track in sorted(per_track):
         cat, width, length = tracks[track]
         seq = per_track[track]
-        pts = np.array([[s[0], s[1]] for s in seq if s is not None])
-        near = np.min(((pts[:, None, :] - np.column_stack([ex - ox, ey - oy])[None, ::5, :]) ** 2).sum(-1))
-        if near > 60.0 ** 2:
-            continue
         typ = CATEGORY_TYPE.get(cat, 3)
         states = [(s[0], s[1], s[2], s[3], s[4], True) if s is not None else (0.0, 0.0, 0.0, 0.0, 0.0, False)
                   for s in seq]
         agents.append({"id": len(agents) + 1, "type": typ, "length": float(length), "width": float(width),
                        "states": states, "reactive": typ == 0, "near": float(near)})
-    if len(agents) > 100:  # keep the 100 with the closest approach to the ego path
-        keep = sorted(agents, key=lambda a: (a["near"], a["id"]))[:100]
+    if len(agents) > MAX_AGENTS:  # keep those with the closest approach to the ego path
+        keep = sorted(agents, key=lambda a: (a["near"], a["id"]))[:MAX_AGENTS]
         agents = sorted(keep, key=lambda a: a["id"])
 
     # Route: lanes the ego actually drove, by nearest centreline point.
@@ -371,8 +401,9 @@ def convert_window(nmap, con, tracks, frames, log_name, start, seed):
             route.append(best)
 
     category = window_category(con, tokens)
-    signals = window_signals(con, tokens, id_of)
-    sid = f"nup-{log_name[:19].replace('.', '')}-{start:05d}"
+    signals = window_signals(con, tokens, id_of, nmap.stop_s)
+    prefix = "nup" if WINDOW == 151 else f"nup{(WINDOW - 1) // 10}s"
+    sid = f"{prefix}-{log_name[:19].replace('.', '')}-{start:05d}"
     return sid, category, build_pack(sid, category, seed, {"states": ego_states, "route": route}, agents, lanes, signals)
 
 
@@ -388,7 +419,12 @@ def main() -> None:
     ap.add_argument("--count", type=int, default=200)
     ap.add_argument("--min-progress", type=float, default=15.0)
     ap.add_argument("--stride", type=int, default=100, help="window start spacing in 10 Hz samples")
+    ap.add_argument("--seconds", type=int, default=15, help="scenario length")
+    ap.add_argument("--max-agents", type=int, default=100)
     args = ap.parse_args()
+    global WINDOW, MAX_AGENTS
+    WINDOW = args.seconds * 10 + 1
+    MAX_AGENTS = args.max_agents
     os.makedirs(args.out, exist_ok=True)
     nmap = NuplanMap(args.map)
     written = []

@@ -46,6 +46,9 @@ class LaneMap {
   // Project onto the lane that best contains the point; ties broken by lane
   // id so the result is independent of container order.
   Frenet nearest(double x, double y, double heading_hint = 0.0, bool use_heading = false) const;
+  // As nearest(), but where lanes overlap (junction connectors share their
+  // first metres) a lane on `route` that contains the pose wins.
+  Frenet nearest_on_route(double x, double y, double heading, const std::vector<int32_t>& route) const;
   // Pose on a lane at arc length s and lateral offset d (s clamped/extended
   // linearly beyond the ends).
   void eval(int32_t lane_id, double s, double d, double& x, double& y, double& heading) const;

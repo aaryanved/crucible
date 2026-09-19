@@ -108,7 +108,7 @@ void PdmPlanner::reset(const sdk::EpisodeContext& ctx) {
 // ego, continuing through first successors (preferring the logged route).
 void PdmPlanner::build_path(const sdk::Observation& obs) {
   const LaneMap& map = scenario_->map;
-  const Frenet f = map.nearest(obs.ego.x, obs.ego.y, obs.ego.heading, true);
+  const Frenet f = map.nearest_on_route(obs.ego.x, obs.ego.y, obs.ego.heading, scenario_->route);
   lane_ = f.lane;
   ego_d_ = f.d;
   const Lane* lane = map.lane(f.lane);
@@ -116,16 +116,26 @@ void PdmPlanner::build_path(const sdk::Observation& obs) {
   right_ = lane ? lane->right : -1;
   lane_width_ = lane ? lane->width : 3.6;
 
-  auto red = [&](int32_t lane) {
+  // Stop line of `lane` if its signal is red, else -1.
+  auto red_stop = [&](int32_t lane) {
     for (int32_t i = 0; i < obs.num_signals; ++i)
-      if (obs.signals[i].lane == lane) return obs.signals[i].state == sdk::kSignalRed;
-    return false;
+      if (obs.signals[i].lane == lane) return obs.signals[i].state == sdk::kSignalRed ? obs.signals[i].stop_s : -1.0;
+    return -1.0;
   };
   int32_t cur = f.lane;
   double s = f.s - 5.0;
   n_path_ = 0;
   path_s0_ = 5.0;  // ego sits 5 m into the path
   stop_s_ = -1.0;
+  // The current lane's own stop line, if the front bumper has not passed it.
+  if (cfg_.obey_signals) {
+    // Logged stop polygons are deep, so a queued car often sits a few metres
+    // past the line's centre: a slow ego up to 5 m past it holds where it is.
+    const double ls = red_stop(f.lane);
+    const double front = f.s + wheelbase_ * 0.5 + ego_length_ * 0.5;
+    if (ls >= 0.0 && (ls > front - 0.5 || (front - ls < 5.0 && obs.ego.v < 3.0)))
+      stop_s_ = path_s0_ + (std::max(ls, front) - f.s);
+  }
   while (n_path_ < kMaxPath && cur >= 0) {
     const Lane* l = map.lane(cur);
     double x, y, h;
@@ -152,7 +162,10 @@ void PdmPlanner::build_path(const sdk::Observation& obs) {
       s -= l->length;
       cur = next;
       // Entering a lane whose signal is red: its start is a stop line.
-      if (cfg_.obey_signals && stop_s_ < 0.0 && red(cur)) stop_s_ = static_cast<double>(n_path_) * kPathDs - s;
+      if (cfg_.obey_signals && stop_s_ < 0.0) {
+        const double ls = red_stop(cur);
+        if (ls >= 0.0) stop_s_ = static_cast<double>(n_path_) * kPathDs - s + ls;
+      }
     }
   }
   // Curvature from heading differences; curve speed limit v^2 * k <= a_lat.
@@ -405,8 +418,10 @@ void PdmPlanner::plan(const sdk::Observation& obs_now, sdk::Trajectory& out) {
   forecast_agents(obs);
   stop_feasible_ = false;
   if (stop_s_ >= 0.0) {
+    // A vehicle already waiting at (or nosed just over) the line stays put;
+    // otherwise stop only if it takes no more than 6 m/s^2.
     const double gap0 = stop_s_ - (path_s0_ + wheelbase_ * 0.5 + ego_length_ * 0.5);
-    stop_feasible_ = gap0 > 0.0 && obs.ego.v * obs.ego.v / (2.0 * gap0) <= 6.0;
+    stop_feasible_ = gap0 > -0.5 && (obs.ego.v < 1.0 || (gap0 > 0.0 && obs.ego.v * obs.ego.v / (2.0 * gap0) <= 6.0));
   }
 
   // Proposal grid.

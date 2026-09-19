@@ -49,12 +49,16 @@ a lane centreline segment, not beyond the lane's ends).
 `drivable_violation_fraction = violating ticks / N`.
 
 **Red-light violation.** A lane with a traffic signal (in nuPlan, a lane
-connector through an intersection) has its stop line at its start. Every
-tick, the point at the centre of the ego's front bumper is matched to the
-lane containing it (heading-aware). A violation is counted when that lane
-changes to a signalled lane, the bumper is within its first 3 m, and the
-lane's signal is red. Reported: `red_light_violations` (count); the
-aggregate is the fraction of scenarios with at least one.
+connector through an intersection) has a stop line `stop_s` metres along it
+(nuPlan: the stop polygon's centre projected onto the connector; synthetic
+junctions: 0). Every tick, the point at the centre of the ego's front bumper
+is matched to the lane containing it (heading-aware; where lanes overlap, as
+junction connectors do near their start, a lane on the logged route wins). A violation is counted
+while the lane's signal is red and the bumper crosses the stop line: moving
+along the lane from `s < stop_s` to `s ≥ stop_s`, or entering the lane with
+`stop_s ≤ s < stop_s + 3 m`. The starting position never counts. Reported:
+`red_light_violations` (count); the aggregate is the fraction of scenarios
+with at least one.
 
 ## Progress
 

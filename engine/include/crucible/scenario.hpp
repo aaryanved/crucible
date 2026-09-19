@@ -22,6 +22,7 @@ struct AgentTrack {
 struct SignalTrack {
   int32_t lane = -1;
   std::vector<uint8_t> states;  // sdk::SignalStateCode per logged sample
+  double stop_s = 0.0;          // stop line, metres along the lane
 };
 
 struct Scenario {
@@ -39,6 +40,7 @@ struct Scenario {
 
   // Signal state of `lane` at time t (0 = unknown / unsignalled).
   uint8_t signal_state(int32_t lane, int64_t t_us) const;
+  const SignalTrack* signal(int32_t lane) const;
 };
 
 // Loads and verifies a scenario pack. Throws std::runtime_error on a

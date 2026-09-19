@@ -8,9 +8,10 @@ namespace crucible::learned {
 
 namespace dm = dmath;
 
-void RoutePath::build(const Scenario& sc, double x, double y, double heading) {
+template <typename Red>
+void RoutePath::build(const Scenario& sc, double x, double y, double heading, Red red) {
   const LaneMap& map = sc.map;
-  const Frenet f = map.nearest(x, y, heading, true);
+  const Frenet f = map.nearest_on_route(x, y, heading, sc.route);
   const Lane* lane = map.lane(f.lane);
   speed_limit = lane ? lane->speed_limit : 0.0;
   // Start 5 m behind the ego so projections of nearby points are interior.
@@ -18,6 +19,13 @@ void RoutePath::build(const Scenario& sc, double x, double y, double heading) {
   double s = f.s - 5.0;
   s0_ = 5.0;
   n_ = 0;
+  stop_s = -1.0;
+  {
+    // As in the PDM planner: up to 5 m past a red line still means hold.
+    const double ls = red(cur);
+    const double front = f.s + sc.ego_wheelbase * 0.5 + sc.ego_length * 0.5;
+    if (ls >= 0.0 && front - ls < 5.0) stop_s = std::max(ls, front) - f.s;
+  }
   while (n_ < kMax && cur >= 0) {
     const Lane* l = map.lane(cur);
     while (l && s > l->length) {
@@ -29,6 +37,10 @@ void RoutePath::build(const Scenario& sc, double x, double y, double heading) {
       s -= l->length;
       cur = next;
       l = map.lane(cur);
+      if (stop_s < 0.0) {
+        const double ls = red(cur);
+        if (ls >= 0.0) stop_s = static_cast<double>(n_) - s - s0_ + ls;
+      }
     }
     map.eval(cur, s, 0.0, px_[n_], py_[n_], ph_[n_]);
     ++n_;
@@ -65,7 +77,8 @@ void RoutePath::eval(double s, double d, double& x, double& y, double& h) const 
   y = py_[i] + sh * over + ch * d;
 }
 
-void Featurizer::features(const sdk::EgoObs& ego, const sdk::AgentObs* agents, int n, float* out) {
+void Featurizer::features(const sdk::EgoObs& ego, const sdk::AgentObs* agents, int n, const sdk::SignalObs* signals,
+                          int n_signals, float* out) {
   for (int i = 0; i < kFeatures; ++i) out[i] = 0.0f;
   double sh, ch;
   dm::sincos(ego.heading, sh, ch);
@@ -74,7 +87,14 @@ void Featurizer::features(const sdk::EgoObs& ego, const sdk::AgentObs* agents, i
     ex = static_cast<float>((dx * ch + dy * sh) / kPosScale);
     ey = static_cast<float>((-dx * sh + dy * ch) / kPosScale);
   };
-  route_.build(sc_, ego.x, ego.y, ego.heading);
+  route_.build(sc_, ego.x, ego.y, ego.heading, [&](int32_t lane) {
+    for (int i = 0; i < n_signals; ++i)
+      if (signals[i].lane == lane) return signals[i].state == sdk::kSignalRed ? signals[i].stop_s : -1.0;
+    return -1.0;
+  });
+  float* sig = out + kEgoFeat + 2 * kRoutePts + kAgents * kAgentFeat;
+  sig[0] = route_.stop_s >= 0.0 ? 1.0f : 0.0f;
+  sig[1] = route_.stop_s >= 0.0 ? static_cast<float>(dm::min(1.0, route_.stop_s / kPosScale)) : 1.0f;
   out[0] = static_cast<float>(ego.v / 10.0);
   out[1] = static_cast<float>(ego.a / 3.0);
   out[2] = static_cast<float>(ego.steer);

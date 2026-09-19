@@ -72,15 +72,17 @@ void build_observation(const Scenario& sc, const EgoState& ego, const AgentSim& 
   }
   // Signals with a known state, nearest stop lines first (ties by lane id),
   // then reported in ascending lane order.
-  struct Sig { double d2; int32_t lane; int32_t state; };
+  struct Sig { double d2; int32_t lane; int32_t state; double stop_s; };
   Sig sig[512];
   int32_t ns = 0;
   for (const SignalTrack& t : sc.signals) {
     const int32_t st = sc.signal_state(t.lane, t_us);
     const Lane* l = sc.map.lane(t.lane);
     if (!st || !l || ns == 512) continue;
-    const double dx = l->pts.front().x - ego.x, dy = l->pts.front().y - ego.y;
-    sig[ns++] = {dx * dx + dy * dy, t.lane, st};
+    double sx, sy, sh;
+    sc.map.eval(t.lane, t.stop_s, 0.0, sx, sy, sh);
+    const double dx = sx - ego.x, dy = sy - ego.y;
+    sig[ns++] = {dx * dx + dy * dy, t.lane, st, t.stop_s};
   }
   const int32_t keep_s = ns < sdk::kMaxSignals ? ns : sdk::kMaxSignals;
   std::partial_sort(sig, sig + keep_s, sig + ns,
@@ -88,7 +90,7 @@ void build_observation(const Scenario& sc, const EgoState& ego, const AgentSim& 
   std::sort(sig, sig + keep_s, [](const Sig& a, const Sig& b) { return a.lane < b.lane; });
   obs.num_signals = keep_s;
   obs._pad2 = 0;
-  for (int32_t j = 0; j < keep_s; ++j) obs.signals[j] = {sig[j].lane, sig[j].state};
+  for (int32_t j = 0; j < keep_s; ++j) obs.signals[j] = {sig[j].lane, sig[j].state, sig[j].stop_s};
 }
 
 // Drop and jitter observed agents. Dropped agents are removed by compacting
@@ -197,7 +199,8 @@ RunResult simulate(const Scenario& sc, PlannerEndpoint& planner, const SimConfig
     for (size_t i = 0; i < sc.signals.size(); ++i) {
       meta += (i ? ",{\"lane\":" : "{\"lane\":") + std::to_string(sc.signals[i].lane) + ",\"s\":\"";
       for (uint8_t v : sc.signals[i].states) meta += static_cast<char>('0' + v);
-      meta += "\"}";
+      std::snprintf(buf, sizeof buf, "\",\"stop\":%.2f}", sc.signals[i].stop_s);
+      meta += buf;
     }
     meta += "],\"lanes\":" + map_json(sc.map) + "}";
     trace = std::make_unique<TraceWriter>(sc, meta, n_ticks);

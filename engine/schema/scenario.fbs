@@ -60,11 +60,12 @@ struct EgoState {
 
 enum SignalState : ubyte { Unknown = 0, Green = 1, Yellow = 2, Red = 3 }
 
-// Traffic signal controlling entry into one lane (in nuPlan, a lane
-// connector through an intersection). The stop line is the lane's start.
+// Traffic signal controlling one lane (in nuPlan, a lane connector through
+// an intersection). The stop line is `stop_s` metres along the lane.
 table Signal {
   lane: int32;
   states: [SignalState];     // one per logged sample (log_dt_us spacing)
+  stop_s: double = 0;        // stop line, metres along the lane from its start
 }
 
 table Scenario {

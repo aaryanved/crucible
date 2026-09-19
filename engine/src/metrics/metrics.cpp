@@ -124,19 +124,26 @@ void MetricsAccumulator::observe(int64_t k, const EgoState& ego, const AgentSim&
   for (int i = 0; i < 4 && on_road; ++i) on_road = sc_.map.drivable(xs[i], ys[i]);
   if (!on_road) ++offroad_ticks_;
 
-  // Red lights: the front bumper enters a signalled lane at its start while
-  // the signal is red.
+  // Red lights: the front bumper crosses a signalled lane's stop line while
+  // the signal is red (moving along the lane, or entering it already past
+  // the line).
   if (!sc_.signals.empty()) {
     double sh, ch;
     dm::sincos(ego.heading, sh, ch);
     const double fx = eb.cx + ch * sc_.ego_length * 0.5, fy = eb.cy + sh * sc_.ego_length * 0.5;
-    const Frenet f = sc_.map.nearest(fx, fy, ego.heading, true);
+    const Frenet f = sc_.map.nearest_on_route(fx, fy, ego.heading, sc_.route);
     const Lane* l = sc_.map.lane(f.lane);
-    const int32_t lane = l && f.s >= 0.0 && f.s <= l->length && dm::abs(f.d) <= l->width * 0.5 ? f.lane : -1;
-    if (lane >= 0 && lane != prev_front_lane_ && f.s < 3.0 &&
-        sc_.signal_state(lane, static_cast<int64_t>(k) * kTickUs) == sdk::kSignalRed)
-      m_.red_light_violations++;
+    const bool inside = l && f.s >= 0.0 && f.s <= l->length && dm::abs(f.d) <= l->width * 0.5;
+    const int32_t lane = inside ? f.lane : -1;
+    const SignalTrack* sig = inside ? sc_.signal(lane) : nullptr;
+    if (sig && have_front_ && sc_.signal_state(lane, static_cast<int64_t>(k) * kTickUs) == sdk::kSignalRed) {
+      const bool crossed = lane == prev_front_lane_ ? prev_front_s_ < sig->stop_s && f.s >= sig->stop_s
+                                                    : f.s >= sig->stop_s && f.s < sig->stop_s + 3.0;
+      if (crossed) m_.red_light_violations++;
+    }
     prev_front_lane_ = lane;
+    prev_front_s_ = f.s;
+    have_front_ = true;
   }
 
   // Time to collision, evaluated at 10 Hz.

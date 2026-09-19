@@ -379,7 +379,15 @@ int cmd_features(const Args& a) {
         const AgentState& st = t.states[static_cast<size_t>(k)];
         agents[m++] = {t.id, static_cast<int32_t>(t.type), st.x, st.y, st.heading, st.vx, st.vy, t.length, t.width};
       }
-      feat.features(ego, agents.get(), m, f.data());
+      // Signals as the planner would have seen them at this frame.
+      sdk::SignalObs sigs[sdk::kMaxSignals];
+      int ns = 0;
+      for (const SignalTrack& st : sc.signals) {
+        if (ns == sdk::kMaxSignals) break;
+        const uint8_t v = sc.signal_state(st.lane, static_cast<int64_t>(k) * sc.log_dt_us);
+        if (v) sigs[ns++] = {st.lane, v, st.stop_s};
+      }
+      feat.features(ego, agents.get(), m, sigs, ns, f.data());
       X.insert(X.end(), f.begin(), f.end());
       double s0, d0;
       feat.route().project(e.x, e.y, s0, d0);
@@ -426,7 +434,7 @@ class DaggerEndpoint final : public PlannerEndpoint {
   PlanResult plan(const sdk::Observation& obs, sdk::Trajectory& out, int64_t) override {
     teacher_->plan(obs, *t_);
     policy_->plan(obs, out);
-    feat_->features(obs.ego, obs.agents, obs.num_agents, f_.data());
+    feat_->features(obs.ego, obs.agents, obs.num_agents, obs.signals, obs.num_signals, f_.data());
     double s0, d0;
     feat_->route().project(obs.ego.x, obs.ego.y, s0, d0);
     X_.insert(X_.end(), f_.begin(), f_.end());

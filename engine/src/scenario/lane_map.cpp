@@ -170,6 +170,25 @@ Frenet LaneMap::nearest(double x, double y, double heading_hint, bool use_headin
   return best;
 }
 
+Frenet LaneMap::nearest_on_route(double x, double y, double heading, const std::vector<int32_t>& route) const {
+  const Frenet f = nearest(x, y, heading, true);
+  if (route.empty() || std::find(route.begin(), route.end(), f.lane) != route.end()) return f;
+  Frenet best = f;
+  double best_cost = 1e300;
+  int32_t cand[64];
+  const int32_t nc = candidates(x, y, cand, 64);
+  for (int32_t ci = 0; ci < nc; ++ci) {
+    const Lane& l = lanes_[static_cast<size_t>(cand[ci])];
+    if (std::find(route.begin(), route.end(), l.id) == route.end()) continue;
+    const Frenet g = project(l.id, x, y);
+    const double dh = dm::abs(dm::wrap_angle(g.heading - heading));
+    if (g.s < 0.0 || g.s > l.length || dm::abs(g.d) > l.width * 0.5 || dh > 0.5) continue;
+    const double cost = dm::abs(g.d) + 4.0 * dh;
+    if (cost < best_cost) { best_cost = cost; best = g; }
+  }
+  return best;
+}
+
 void LaneMap::eval(int32_t lane_id, double s, double d, double& x, double& y, double& heading) const {
   const Lane* l = lane(lane_id);
   if (!l) { x = y = heading = 0.0; return; }

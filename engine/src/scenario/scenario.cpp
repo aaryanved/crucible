@@ -78,6 +78,7 @@ Scenario parse_scenario(const uint8_t* data, size_t size, const std::string& ori
     for (const fb::Signal* sg : *s->signals()) {
       SignalTrack t;
       t.lane = sg->lane();
+      t.stop_s = sg->stop_s();
       if (sg->states())
         for (auto v : *sg->states()) t.states.push_back(static_cast<uint8_t>(v));
       out.signals.push_back(std::move(t));
@@ -90,10 +91,15 @@ Scenario parse_scenario(const uint8_t* data, size_t size, const std::string& ori
   return out;
 }
 
-uint8_t Scenario::signal_state(int32_t lane, int64_t t_us) const {
+const SignalTrack* Scenario::signal(int32_t lane) const {
   auto it = std::lower_bound(signals.begin(), signals.end(), lane,
                              [](const SignalTrack& t, int32_t l) { return t.lane < l; });
-  if (it == signals.end() || it->lane != lane || it->states.empty()) return 0;
+  return it == signals.end() || it->lane != lane ? nullptr : &*it;
+}
+
+uint8_t Scenario::signal_state(int32_t lane, int64_t t_us) const {
+  const SignalTrack* it = signal(lane);
+  if (!it || it->states.empty()) return 0;
   int64_t i = t_us / log_dt_us;
   if (i < 0) i = 0;
   if (i >= static_cast<int64_t>(it->states.size())) i = static_cast<int64_t>(it->states.size()) - 1;

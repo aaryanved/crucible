@@ -17,7 +17,7 @@ namespace crucible::sdk {
 inline constexpr int kMaxAgents = 64;
 inline constexpr int kTrajPoints = 80;          // 8 s horizon
 inline constexpr int64_t kTrajDtUs = 100'000;   // 0.1 s spacing
-inline constexpr uint32_t kAbiVersion = 4;
+inline constexpr uint32_t kAbiVersion = 5;
 inline constexpr int kMaxSignals = 64;
 
 struct EgoObs {
@@ -33,12 +33,13 @@ struct AgentObs {
   double length, width;
 };
 
-// Traffic signal state for entry into a lane (see the scenario schema): the
-// stop line is the start of `lane`.
+// Traffic signal state for a lane (see the scenario schema): the stop line
+// is `stop_s` metres along `lane` from its start.
 enum SignalStateCode : int32_t { kSignalUnknown = 0, kSignalGreen = 1, kSignalYellow = 2, kSignalRed = 3 };
 struct SignalObs {
   int32_t lane;
   int32_t state;
+  double stop_s;
 };
 
 struct Observation {
