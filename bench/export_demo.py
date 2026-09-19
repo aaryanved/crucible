@@ -74,6 +74,7 @@ def main() -> None:
     ap.add_argument("--top", type=int, default=24)
     ap.add_argument("--improved", type=int, default=6)
     ap.add_argument("--docker", action="store_true", help="run in the Linux engine image (needed for CPU quotas)")
+    ap.add_argument("--record", action="store_true", help="also update bench/out/flagship.json (the published demo)")
     args = ap.parse_args()
 
     suite = os.path.join(SUITES, args.suite)
@@ -120,7 +121,8 @@ def main() -> None:
     with open(os.path.join(OUT, "flagship.json"), "w") as f:
         json.dump(rep, f, separators=(",", ":"))
 
-    write_summary(rep)
+    if args.record:
+        write_summary(rep)
 
     sweeps = {}
     for p in glob.glob(os.path.join(ROOT, "bench", "out", "budget_sweep_*.json")):
