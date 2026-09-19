@@ -98,11 +98,13 @@ export default function App() {
   return (
     <div className="shell">
       <header className="topbar">
-        <span className="wordmark">crucible<span>.</span></span>
+        <span className="wordmark">Crucible</span>
         {report && (
           <div className="vs">
-            <span className="who" title={report.planner_a}>{report.planner_a}</span>
+            <span className="tag">A</span>
+            <span className="who a" title={report.planner_a}>{report.planner_a}</span>
             <span className="sep">vs</span>
+            <span className="tag">B</span>
             <span className="who" title={report.planner_b}>{report.planner_b}</span>
             <span className={`verdict ${report.verdict}`}>{report.verdict.replace("_", " ")}</span>
           </div>

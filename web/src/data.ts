@@ -70,7 +70,8 @@ export interface TraceMeta {
   agents: { id: number; type: number; length: number; width: number }[];
   expert: [number, number][];
   lanes: Lane[];
-  signals?: { lane: number; s: string }[];  // one digit per 100 ms: 0 unknown, 1 green, 2 yellow, 3 red
+  // One digit per 100 ms (0 unknown, 1 green, 2 yellow, 3 red); stop line `stop` m along the lane.
+  signals?: { lane: number; s: string; stop?: number }[];
 }
 export interface Replay {
   meta: TraceMeta;

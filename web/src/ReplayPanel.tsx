@@ -1,6 +1,9 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from "react";
 import { loadTrace, METRIC_LABEL, type Replay, type ScenarioRow } from "./data";
+import { drawChase, Ground } from "./chase";
 import { Clock, draw, drawStrip, MODE_NAME, readPalette, SideModel, TICKS_PER_S, type Palette } from "./replay";
+
+export type View = "chase" | "map";
 
 function useClockValue<T>(clock: Clock, sel: (c: Clock) => T): T {
   return useSyncExternalStore((cb) => clock.subscribe(cb), () => sel(clock));
@@ -37,10 +40,12 @@ function useCanvas(onResize: () => void) {
   return ref;
 }
 
-function Pane({ side, model, other, clock, zoom, pal, label }: {
-  side: "A" | "B"; model: SideModel | null; other: SideModel | null; clock: Clock; zoom: number; pal: Palette | null; label: string;
+function Pane({ side, model, ground, other, clock, view, zoom, pal, label }: {
+  side: "A" | "B"; model: SideModel | null; ground: Ground | null; other: SideModel | null; clock: Clock; view: View;
+  zoom: number; pal: Palette | null; label: string;
 }) {
-  const hud = useRef<HTMLDivElement>(null);
+  const speed = useRef<HTMLDivElement>(null);
+  const sub = useRef<HTMLDivElement>(null);
   const [banner, setBanner] = useState<{ kind: string; text: string } | null>(null);
   const render = useMemo(() => () => {
     const c = canvas.current;
@@ -49,27 +54,34 @@ function Pane({ side, model, other, clock, zoom, pal, label }: {
     if (!ctx) return;
     const dpr = window.devicePixelRatio || 1;
     const t = clock.tick;
-    draw(ctx, c.width, c.height, dpr, model, t, { metersAcross: zoom, ghost: other ? other.pose(t) : null, pal });
+    const ghost = other ? other.pose(t) : null;
+    if (view === "chase" && ground) drawChase(ctx, c.width, c.height, dpr, model, ground, t, { distance: zoom, ghost, pal });
+    else draw(ctx, c.width, c.height, dpr, model, t, { metersAcross: zoom * 7, ghost, pal });
     const p = model.pose(t);
     const call = model.lastCall(t);
     const mode = model.mode(t);
-    if (hud.current) {
-      const lat = call && call.l >= 0 ? `${(call.l / 1e6).toFixed(2)} ms` : "busy";
-      hud.current.innerHTML = `<b>${(p.v * 3.6).toFixed(1)}</b> km/h &nbsp; a ${p.a >= 0 ? "+" : ""}${p.a.toFixed(2)}<br>plan ${lat}`;
+    if (speed.current) speed.current.textContent = String(Math.round(Math.abs(p.v) * 3.6));
+    if (sub.current) {
+      const lat = call && call.l >= 0 ? `${(call.l / 1e6).toFixed(1)} ms` : "busy";
+      sub.current.textContent = `plan ${lat} · ${p.a >= 0 ? "+" : "−"}${Math.abs(p.a).toFixed(1)} m/s²`;
     }
     const kind = t >= model.firstCollisionTick ? "collision" : mode ? MODE_NAME[mode] : "";
     setBanner((b) => (b?.text === kind ? b : kind ? { kind: kind === "collision" || mode === 3 ? "stop" : "warn", text: kind } : null));
   // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [model, other, pal, zoom, clock]);
+  }, [model, ground, other, pal, zoom, view, clock]);
   const canvas = useCanvas(render);
   useEffect(() => { render(); return clock.subscribe(render); }, [clock, render]);
   return (
-    <div className="pane">
+    <div className={`pane side-${side.toLowerCase()}`}>
       <canvas ref={canvas} aria-label={`replay ${side}`} />
-      <div className="label"><span className="tag">{side}</span><span>{label}</span></div>
-      <div className="hud" ref={hud} />
+      <div className="label"><span className="tag">{side}</span><span className="name">{label}</span></div>
+      <div className="speedo" aria-live="off">
+        <div className="kmh" ref={speed}>0</div>
+        <div className="unit">km/h</div>
+        <div className="sub" ref={sub} />
+      </div>
       {banner && <div className={`banner ${banner.kind}`}>{banner.text}</div>}
-      {!model && <div className="empty" style={{ position: "absolute", inset: 0 }}>loading trace</div>}
+      {!model && <div className="empty overlay">loading drive</div>}
     </div>
   );
 }
@@ -97,49 +109,70 @@ function Strip({ model, clock, pal, who }: { model: SideModel | null; clock: Clo
   );
 }
 
-function Transport({ clock }: { clock: Clock }) {
+function Transport({ clock, marks }: { clock: Clock; marks: { tick: number; who: string }[] }) {
   const tick = useClockValue(clock, (c) => Math.floor(c.tick));
   const playing = useClockValue(clock, (c) => c.playing);
   const speed = useClockValue(clock, (c) => c.speed);
+  const max = useClockValue(clock, (c) => c.max);
+  const secs = (t: number) => {
+    const s = t / TICKS_PER_S;
+    return `${Math.floor(s / 60)}:${(s % 60).toFixed(1).padStart(4, "0")}`;
+  };
   return (
     <div className="transport">
-      <button className="btn" aria-pressed={playing} onClick={() => clock.toggle()} title="space">
-        {playing ? "pause" : "play"}
+      <button className="btn play" aria-pressed={playing} onClick={() => clock.toggle()} title="space"
+              aria-label={playing ? "pause" : "play"}>
+        {playing
+          ? <svg viewBox="0 0 12 12" width="12" height="12"><rect x="2" y="1.5" width="3" height="9" /><rect x="7" y="1.5" width="3" height="9" /></svg>
+          : <svg viewBox="0 0 12 12" width="12" height="12"><path d="M3 1.5 L10.5 6 L3 10.5 Z" /></svg>}
       </button>
       <div className="seg" role="group" aria-label="speed">
-        {[0.25, 1, 4].map((s) => (
+        {[1, 2, 4, 8].map((s) => (
           <button key={s} aria-pressed={speed === s} onClick={() => { clock.speed = s; clock.set(clock.tick); }}>{s}×</button>
         ))}
       </div>
-      <input type="range" min={1} max={clock.max} step={1} value={tick} aria-label="scrub"
-             onChange={(e) => clock.set(Number(e.target.value))} />
-      <span className="clock"><span className="t">T+</span>{String(tick).padStart(4, "0")} · {(tick / TICKS_PER_S).toFixed(2)} s</span>
+      <div className="scrub">
+        <input type="range" min={1} max={max} step={1} value={tick} aria-label="scrub"
+               onChange={(e) => clock.set(Number(e.target.value))} />
+        {marks.map((m) => (
+          <button key={m.who} className="mark" style={{ left: `${(100 * m.tick) / Math.max(1, max)}%` }}
+                  onClick={() => clock.set(Math.max(1, m.tick - 300))} title={`${m.who} collides at ${secs(m.tick)}`}>
+            {m.who}
+          </button>
+        ))}
+      </div>
+      <span className="clock">{secs(tick)}<span className="t"> / {secs(max)}</span></span>
     </div>
   );
 }
 
 function fmt(k: string, v: number | null | undefined) {
   if (v === null || v === undefined) return "–";
-  if (k === "collisions" || k === "at_fault_collisions") return String(v);
+  if (k === "collisions" || k === "at_fault_collisions" || k === "red_light_violations") return String(v);
   if (k === "min_ttc_s") return v >= 4 ? "≥4.0" : v.toFixed(1);
   return v.toFixed(3);
 }
 
 const SNAP_KEYS: [string, string, boolean][] = [
-  ["collisions", "collisions", true], ["min_ttc_s", "min TTC s", false], ["progress_ratio", "progress", false],
+  ["collisions", "collisions", true], ["red_light_violations", "red lights", true], ["min_ttc_s", "min TTC s", false],
+  ["progress_ratio", "progress", false],
   ["drivable_violation_fraction", "off-road", true], ["comfort_violation_fraction", "comfort viol.", true],
   ["deadline_miss_rate", "miss rate", true],
 ];
 
 export function ReplayPanel({ scenario, labelA, labelB }: { scenario: ScenarioRow; labelA: string; labelB: string }) {
-  const clockRef = useRef<Clock>(new Clock());
-  const clock = clockRef.current;
+  const [clock] = useState(() => new Clock());
   const root = useRef<HTMLDivElement>(null);
   const pal = usePalette(root);
   const [a, setA] = useState<SideModel | null>(null);
   const [b, setB] = useState<SideModel | null>(null);
   const [err, setErr] = useState("");
-  const [zoom, setZoom] = useState(70);
+  const [view, setView] = useState<View>("chase");
+  const [cam, setCam] = useState(1);
+  const ga = useMemo(() => (a ? new Ground(a) : null), [a]);
+  const gb = useMemo(() => (b ? new Ground(b) : null), [b]);
+  // Camera distance behind the ego (chase), or map scale (map).
+  const zoom = [9, 15, 26][cam];
 
   useEffect(() => {
     let live = true;
@@ -150,9 +183,8 @@ export function ReplayPanel({ scenario, labelA, labelB }: { scenario: ScenarioRo
       if (!live) return;
       const ma = new SideModel(ra), mb = new SideModel(rb);
       clock.max = Math.min(ma.nTicks, mb.nTicks);
-      // Open just before the first divergence that matters: the earlier collision, if any.
-      const fc = Math.min(ma.firstCollisionTick, mb.firstCollisionTick);
-      clock.set(Number.isFinite(fc) ? Math.max(1, fc - 250) : 1);
+      // Drives play from the start; the timeline marks each side's first collision.
+      clock.set(1);
       setA(ma); setB(mb);
       clock.toggle(true);
     }).catch((e) => live && setErr(String(e)));
@@ -163,29 +195,38 @@ export function ReplayPanel({ scenario, labelA, labelB }: { scenario: ScenarioRo
     const onKey = (e: KeyboardEvent) => {
       if ((e.target as HTMLElement).tagName === "INPUT") return;
       if (e.code === "Space") { e.preventDefault(); clock.toggle(); }
-      if (e.code === "ArrowRight") clock.set(clock.tick + (e.shiftKey ? 100 : 10));
-      if (e.code === "ArrowLeft") clock.set(clock.tick - (e.shiftKey ? 100 : 10));
+      if (e.code === "ArrowRight") clock.set(clock.tick + (e.shiftKey ? 1000 : 100));
+      if (e.code === "ArrowLeft") clock.set(clock.tick - (e.shiftKey ? 1000 : 100));
+      if (e.key === "v") setView((v) => (v === "chase" ? "map" : "chase"));
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
   }, [clock]);
 
+  const marks = [
+    ...(a && Number.isFinite(a.firstCollisionTick) ? [{ tick: a.firstCollisionTick, who: "A" }] : []),
+    ...(b && Number.isFinite(b.firstCollisionTick) ? [{ tick: b.firstCollisionTick, who: "B" }] : []),
+  ];
+
   return (
-    <section className="card" ref={root} aria-label="replay">
+    <section className="card replay" ref={root} aria-label="replay">
       <div className="scenario-head">
         <h1>{scenario.scenario_id}</h1>
         <span className="cat">{scenario.category.replaceAll("_", " ")}</span>
-        <span style={{ marginLeft: "auto" }} className="seg" role="group" aria-label="zoom">
-          {[40, 70, 120].map((z) => <button key={z} aria-pressed={zoom === z} onClick={() => setZoom(z)}>{z} m</button>)}
+        <span className="seg" role="group" aria-label="view">
+          {(["chase", "map"] as View[]).map((v) => <button key={v} aria-pressed={view === v} onClick={() => setView(v)}>{v}</button>)}
+        </span>
+        <span className="seg" role="group" aria-label="camera distance">
+          {["near", "mid", "far"].map((z, i) => <button key={z} aria-pressed={cam === i} onClick={() => setCam(i)}>{z}</button>)}
         </span>
       </div>
       {err ? <div className="empty">{err}</div> : (
         <>
           <div className="panes">
-            <Pane side="A" model={a} other={b} clock={clock} zoom={zoom} pal={pal} label={labelA} />
-            <Pane side="B" model={b} other={a} clock={clock} zoom={zoom} pal={pal} label={labelB} />
+            <Pane side="A" model={a} ground={ga} other={b} clock={clock} view={view} zoom={zoom} pal={pal} label={labelA} />
+            <Pane side="B" model={b} ground={gb} other={a} clock={clock} view={view} zoom={zoom} pal={pal} label={labelB} />
           </div>
-          <Transport clock={clock} />
+          <Transport clock={clock} marks={marks} />
           <div className="strips">
             <Strip model={a} clock={clock} pal={pal} who="A" />
             <Strip model={b} clock={clock} pal={pal} who="B" />
@@ -193,8 +234,8 @@ export function ReplayPanel({ scenario, labelA, labelB }: { scenario: ScenarioRo
           <div className="legend">
             <span><i style={{ background: "var(--go)" }} />on time</span>
             <span><i style={{ background: "var(--warn)" }} />late · reusing plan</span>
-            <span><i style={{ background: "var(--stop)" }} />fallback / fault</span>
-            <span>bar height = compute / budget</span>
+            <span><i style={{ background: "var(--stop)" }} />fallback · fault</span>
+            <span>bar height = compute ÷ budget</span>
           </div>
         </>
       )}

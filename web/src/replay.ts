@@ -1,6 +1,7 @@
 // Canvas renderer for one side of the replay. Draws imperatively on every
 // clock tick; React only owns the element.
 
+import { pointAt } from "./chase";
 import type { Replay } from "./data";
 
 export const TICKS_PER_S = 100;
@@ -44,17 +45,28 @@ export class Clock {
 }
 
 export interface Palette {
-  bg: string; road: string; roadEdge: string; rule: string; ink: string; ink3: string; ink4: string;
-  go: string; warn: string; stop: string; ego: string; agent: string; ped: string; expert: string; plan: string;
+  bg: string; bgClear: string; road: string; roadEdge: string; mark: string; rule: string; ink: string; ink3: string;
+  ink4: string; go: string; warn: string; stop: string; ego: string; glass: string; agent: string; agentTop: string;
+  object: string; ped: string; expert: string; plan: string;
+}
+
+// Hex colour to the same colour at zero alpha, so gradients to "clear" do
+// not pass through black.
+function clear(hex: string): string {
+  const m = /^#([0-9a-f]{6})$/i.exec(hex.trim());
+  if (!m) return "rgba(0,0,0,0)";
+  const n = parseInt(m[1], 16);
+  return `rgba(${n >> 16},${(n >> 8) & 255},${n & 255},0)`;
 }
 
 export function readPalette(el: Element): Palette {
   const s = getComputedStyle(el);
   const v = (n: string) => s.getPropertyValue(n).trim();
   return {
-    bg: v("--asphalt-1"), road: v("--road"), roadEdge: v("--road-edge"), rule: v("--rule"), ink: v("--ink"),
-    ink3: v("--ink-3"), ink4: v("--ink-4"), go: v("--go"), warn: v("--warn"), stop: v("--stop"), ego: v("--ego"),
-    agent: v("--agent"), ped: v("--ped"), expert: v("--expert"), plan: v("--plan-a"),
+    bg: v("--scene"), bgClear: clear(v("--scene")), road: v("--road"), roadEdge: v("--road-edge"), mark: v("--mark"),
+    rule: v("--rule"), ink: v("--ink"), ink3: v("--ink-3"), ink4: v("--ink-4"), go: v("--go"), warn: v("--warn"),
+    stop: v("--stop"), ego: v("--ego"), glass: v("--glass"), agent: v("--agent"), agentTop: v("--agent-top"),
+    object: v("--object"), ped: v("--ped"), expert: v("--expert"), plan: v("--plan"),
   };
 }
 
@@ -77,7 +89,7 @@ export class SideModel {
   centerlines = new Path2D();
   expert = new Path2D();
   frameIndex: Map<number, number>[] = [];
-  // Stop bar across each signalled lane's start: centre, unit normal, half width.
+  // Stop bar across each signalled lane at its stop line: centre, unit normal, half width.
   signals: { x: number; y: number; nx: number; ny: number; hw: number; s: string }[] = [];
   firstCollisionTick: number;
   agentType = new Map<number, { type: number; length: number; width: number }>();
@@ -98,9 +110,8 @@ export class SideModel {
     for (const sg of r.meta.signals ?? []) {
       const l = lanes.get(sg.lane);
       if (!l || l.pts.length < 2) continue;
-      const [x0, y0] = l.pts[0], [x1, y1] = l.pts[1];
-      const len = Math.hypot(x1 - x0, y1 - y0) || 1;
-      this.signals.push({ x: x0, y: y0, nx: -(y1 - y0) / len, ny: (x1 - x0) / len, hw: l.width / 2, s: sg.s });
+      const at = pointAt(l.pts, sg.stop ?? 0);
+      this.signals.push({ x: at.x, y: at.y, nx: -at.uy, ny: at.ux, hw: l.width / 2, s: sg.s });
     }
     this.frameIndex = r.frames.map((f) => new Map(f.id.map((id, i) => [id, i])));
     for (const a of r.meta.agents) this.agentType.set(a.id, a);
@@ -226,7 +237,7 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, dpr: n
   ctx.stroke(m.centerlines);
   ctx.setLineDash([]);
 
-  // Traffic signals: a stop bar across each signalled lane's start. Bars
+  // Traffic signals: a stop bar across each signalled lane's stop line. Bars
   // for lanes sharing a stop line overlap; red is drawn last so it wins.
   const k = Math.floor(tick / 10);
   for (const want of ["1", "2", "3"]) {
@@ -317,9 +328,8 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, dpr: n
   const bar = 10 * scale;
   ctx.fillStyle = pal.ink3;
   ctx.fillRect(12 * dpr, H - 14 * dpr, bar, 1.5 * dpr);
-  ctx.font = `${10 * dpr}px "JetBrains Mono", monospace`;
+  ctx.font = `500 ${10 * dpr}px "Montserrat Variable", sans-serif`;
   ctx.fillText("10 m", 12 * dpr + bar + 6 * dpr, H - 10 * dpr);
-  void pal.go;
 }
 
 // Latency strip: one bar per planning cycle. Height is the planner's

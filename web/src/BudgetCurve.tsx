@@ -3,7 +3,7 @@ import type { Sweep } from "./data";
 
 type Key = "collision_rate" | "miss_rate" | "progress";
 const KEYS: [Key, string][] = [["collision_rate", "collision"], ["miss_rate", "deadline miss"], ["progress", "progress"]];
-const STYLE = [{ dash: "", color: "var(--ink)" }, { dash: "5 3", color: "var(--plan-a)" }];
+const STYLE = [{ dash: "", color: "var(--ink)" }, { dash: "5 3", color: "var(--plan)" }];
 
 export function BudgetCurve({ sweeps, preferSuite }: { sweeps: Record<string, Sweep>; preferSuite?: string }) {
   // The rule-based planner is the reference: first, solid line.
@@ -57,7 +57,7 @@ export function BudgetCurve({ sweeps, preferSuite }: { sweeps: Record<string, Sw
           {budgets.map((b) => <text key={b} x={lx(b)} y={H - 8} textAnchor="middle">{b} ms</text>)}
         </g>
         {/* budgets below the chosen one are shaded: the planner does not get them */}
-        <rect x={L} y={T} width={Math.max(0, lx(budget) - L)} height={H - T - B} fill="var(--asphalt-2)" opacity="0.7" />
+        <rect x={L} y={T} width={Math.max(0, lx(budget) - L)} height={H - T - B} fill="var(--panel-2)" opacity="0.7" />
         <line x1={lx(budget)} x2={lx(budget)} y1={T} y2={H - B} stroke="var(--ink-3)" strokeWidth="1" />
         {planners.map((p, i) => {
           const pts = budgets.map((b) => [b, sweeps[p].suites[suite]?.[String(b)]?.[key]] as [number, number | undefined])
@@ -69,7 +69,7 @@ export function BudgetCurve({ sweeps, preferSuite }: { sweeps: Record<string, Sw
                         points={pts.map(([b, v]) => `${lx(b)},${ly(v)}`).join(" ")} />
               {pts.map(([b, v]) => (
                 <circle key={b} cx={lx(b)} cy={ly(v)} r={b === budget ? 4.5 : 2.5}
-                        fill={b === budget ? st.color : "var(--asphalt-1)"} stroke={st.color} strokeWidth="1.5" />
+                        fill={b === budget ? st.color : "var(--panel)"} stroke={st.color} strokeWidth="1.5" />
               ))}
             </g>
           );
