@@ -152,9 +152,11 @@ def sec45(lines: list[str]) -> None:
     lines += [table(["variant", "B", "collision rate", "paired effect", "predicted n (80%, α/10)",
                      "measured n for 80%", "power by suite size"], rows), "",
               "## 5. Sequential testing vs fixed-N", "",
-              "SPRT on material discordance (H1: P(worse | discordant) = 0.75, α = 0.05, β = 0.2) over 500 random "
-              "evaluation orders of the same populations. The fixed-N baseline is the suite size that reaches 80% "
-              "power in experiment 4.", ""]
+              "SPRT on material discordance (H1: P(worse | discordant) = 0.75, α = 0.05, β = 0.2) on 500 independent "
+              "scenario streams per variant, drawn with replacement from the population; for the null, A/B labels "
+              "are also swapped at random (exchangeable under no regression), so its row is the test's false-alarm "
+              "rate. The fixed-N baseline is the smallest measured suite size reaching 80% power in experiment 4 "
+              "(– where none up to 800 did).", ""]
     rows = []
     for name, e in d["effects"].items():
         s = e["sprt"]

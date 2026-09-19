@@ -1,0 +1,152 @@
+{
+ "host": "Darwin arm64 Apple M4 (10 cores)",
+ "suite": "nuplan-200",
+ "planner": "pdm:speeds=8,offsets=5,check_substeps=10,check_horizon=8",
+ "cores": 0.1,
+ "budgets_ms": [
+  50,
+  30,
+  20,
+  10
+ ],
+ "policies": {
+  "reuse_last": {
+   "50": {
+    "n": 200,
+    "collision_rate": 0.14,
+    "at_fault_rate": 0.11,
+    "ttc_violation_rate": 0.15,
+    "progress": 0.81172617,
+    "comfort_violation": 0.08769508999999999,
+    "miss_rate": 0.19406665499999998,
+    "stale_fraction": 0.169443315,
+    "faults": 2
+   },
+   "30": {
+    "n": 200,
+    "collision_rate": 0.23,
+    "at_fault_rate": 0.195,
+    "ttc_violation_rate": 0.27,
+    "progress": 0.79978594,
+    "comfort_violation": 0.05313206,
+    "miss_rate": 0.655500025,
+    "stale_fraction": 0.63124331,
+    "faults": 4
+   },
+   "20": {
+    "n": 200,
+    "collision_rate": 0.385,
+    "at_fault_rate": 0.35,
+    "ttc_violation_rate": 0.41,
+    "progress": 0.78093469,
+    "comfort_violation": 0.024459594999999997,
+    "miss_rate": 0.9064333600000001,
+    "stale_fraction": 0.8993267450000001,
+    "faults": 1
+   },
+   "10": {
+    "n": 200,
+    "collision_rate": 0.47,
+    "at_fault_rate": 0.445,
+    "ttc_violation_rate": 0.485,
+    "progress": 0.7164650949999999,
+    "comfort_violation": 0.0028986,
+    "miss_rate": 0.9959999949999999,
+    "stale_fraction": 0.99533973,
+    "faults": 2
+   }
+  },
+  "hold": {
+   "50": {
+    "n": 200,
+    "collision_rate": 0.22,
+    "at_fault_rate": 0.19,
+    "ttc_violation_rate": 0.26,
+    "progress": 0.79444159,
+    "comfort_violation": 0.086140735,
+    "miss_rate": 0.451166665,
+    "stale_fraction": 0.41618667000000004,
+    "faults": 0
+   },
+   "30": {
+    "n": 200,
+    "collision_rate": 0.395,
+    "at_fault_rate": 0.365,
+    "ttc_violation_rate": 0.425,
+    "progress": 0.73395703,
+    "comfort_violation": 0.05075715,
+    "miss_rate": 0.893199975,
+    "stale_fraction": 0.88078998,
+    "faults": 0
+   },
+   "20": {
+    "n": 200,
+    "collision_rate": 0.515,
+    "at_fault_rate": 0.49,
+    "ttc_violation_rate": 0.525,
+    "progress": 0.72166409,
+    "comfort_violation": 0.011367565,
+    "miss_rate": 0.988433335,
+    "stale_fraction": 0.986420235,
+    "faults": 0
+   },
+   "10": {
+    "n": 200,
+    "collision_rate": 0.48,
+    "at_fault_rate": 0.455,
+    "ttc_violation_rate": 0.5,
+    "progress": 0.72038518,
+    "comfort_violation": 0.000363575,
+    "miss_rate": 0.9997,
+    "stale_fraction": 0.999033005,
+    "faults": 0
+   }
+  },
+  "fallback_controller": {
+   "50": {
+    "n": 200,
+    "collision_rate": 0.13,
+    "at_fault_rate": 0.025,
+    "ttc_violation_rate": 0.045,
+    "progress": 0.498350005,
+    "comfort_violation": 0.275983985,
+    "miss_rate": 0.43630001,
+    "stale_fraction": 0.39645001999999996,
+    "faults": 0
+   },
+   "30": {
+    "n": 200,
+    "collision_rate": 0.145,
+    "at_fault_rate": 0.015,
+    "ttc_violation_rate": 0.02,
+    "progress": 0.223359415,
+    "comfort_violation": 0.308642455,
+    "miss_rate": 0.70410002,
+    "stale_fraction": 0.6789566600000001,
+    "faults": 1
+   },
+   "20": {
+    "n": 200,
+    "collision_rate": 0.165,
+    "at_fault_rate": 0.0,
+    "ttc_violation_rate": 0.0,
+    "progress": 0.12805131,
+    "comfort_violation": 0.190520435,
+    "miss_rate": 0.86186666,
+    "stale_fraction": 0.85298012,
+    "faults": 4
+   },
+   "10": {
+    "n": 200,
+    "collision_rate": 0.19,
+    "at_fault_rate": 0.0,
+    "ttc_violation_rate": 0.0,
+    "progress": 0.096575015,
+    "comfort_violation": 0.026140995,
+    "miss_rate": 0.99289998,
+    "stale_fraction": 0.992249735,
+    "faults": 0
+   }
+  }
+ }
+}

@@ -1,0 +1,78 @@
+{
+ "host": "Darwin arm64 Apple M4 (10 cores)",
+ "ipc_native": {
+  "calls": 20000,
+  "p50_us": 1.0,
+  "p90_us": 2.0,
+  "p99_us": 4.0,
+  "p999_us": 61.0,
+  "max_us": 937.0
+ },
+ "ipc_linux": {
+  "calls": 20000,
+  "p50_us": 1.3,
+  "p90_us": 1.5,
+  "p99_us": 1.9,
+  "p999_us": 10.2,
+  "max_us": 58.2
+ },
+ "deadline_native": {
+  "on_time_classified": 1.0,
+  "late_classified": 1.0,
+  "overshoot_ms_p50": 0.006,
+  "overshoot_ms_p99": 0.044,
+  "overshoot_ms_max": 0.143,
+  "budget_ms": 10,
+  "calls": 300
+ },
+ "deadline_linux": {
+  "on_time_classified": 0.996667,
+  "late_classified": 1.0,
+  "overshoot_ms_p50": 0.011,
+  "overshoot_ms_p99": 0.987,
+  "overshoot_ms_max": 1.009,
+  "budget_ms": 10,
+  "calls": 300
+ },
+ "trace_size": {
+  "synthetic-200": {
+   "n": 200,
+   "p50_kb": 59.9306640625,
+   "p95_kb": 70.3798828125,
+   "max_kb": 74.60546875
+  },
+  "nuplan-200": {
+   "n": 200,
+   "p50_kb": 175.9990234375,
+   "p95_kb": 225.1904296875,
+   "max_kb": 246.9951171875
+  }
+ },
+ "api": {
+  "runs": {
+   "p50_ms": 0.8960409904830158,
+   "p95_ms": 1.1518750106915832,
+   "p99_ms": 1.2786659935954958
+  },
+  "run": {
+   "p50_ms": 0.4462500219233334,
+   "p95_ms": 0.4980830126442015,
+   "p99_ms": 0.577291997615248
+  },
+  "results (200 rows)": {
+   "p50_ms": 5.198291008127853,
+   "p95_ms": 7.5982089911121875,
+   "p99_ms": 9.979624999687076
+  },
+  "trace (decoded)": {
+   "p50_ms": 0.1712910016067326,
+   "p95_ms": 0.3052090178243816,
+   "p99_ms": 0.3522500046528876
+  }
+ },
+ "memory": {
+  "engine_max_rss_mb": 85.53125,
+  "planner_host_max_rss_mb": 54.390625,
+  "scenarios": 200
+ }
+}

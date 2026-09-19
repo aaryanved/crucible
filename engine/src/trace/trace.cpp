@@ -49,15 +49,19 @@ void TraceWriter::ego(int32_t tick, const EgoState& e) {
   put_f32(e.v); put_f32(e.a); put_f32(e.steer);
 }
 
-void TraceWriter::agents(int32_t tick, const AgentSim& a) {
+void TraceWriter::agents(int32_t tick, const AgentSim& a, double ego_x, double ego_y) {
+  auto near = [&](const AgentRuntime& ag) {
+    const double dx = ag.st.x - ego_x, dy = ag.st.y - ego_y;
+    return ag.st.valid && dx * dx + dy * dy <= kTraceAgentRadius * kTraceAgentRadius;
+  };
   put_u8(0x02);
   put_i32(tick);
   uint16_t n = 0;
-  for (int32_t i = 0; i < a.size(); ++i) n += a[i].st.valid ? 1 : 0;
+  for (int32_t i = 0; i < a.size(); ++i) n += near(a[i]) ? 1 : 0;
   put_u16(n);
   for (int32_t i = 0; i < a.size(); ++i) {
     const AgentRuntime& ag = a[i];
-    if (!ag.st.valid) continue;
+    if (!near(ag)) continue;
     put_i32(ag.id);
     put_f32(ag.st.x); put_f32(ag.st.y); put_f32(ag.st.heading);
     put_f32(std::sqrt(ag.st.vx * ag.st.vx + ag.st.vy * ag.st.vy));
@@ -97,19 +101,59 @@ const std::vector<uint8_t>& TraceWriter::finish(const std::string& footer_json) 
   return buf_;
 }
 
+namespace {
+
+// Douglas-Peucker: keep the points needed to stay within `tol` metres of the
+// original polyline. Iterative so dense nuPlan lanes cannot overflow the stack.
+void simplify(const std::vector<Vec2>& pts, double tol, std::vector<char>& keep) {
+  keep.assign(pts.size(), 0);
+  if (pts.empty()) return;
+  keep.front() = keep.back() = 1;
+  std::vector<std::pair<size_t, size_t>> stack{{0, pts.size() - 1}};
+  while (!stack.empty()) {
+    const auto [a, b] = stack.back();
+    stack.pop_back();
+    if (b <= a + 1) continue;
+    const double ex = pts[b].x - pts[a].x, ey = pts[b].y - pts[a].y;
+    const double len = std::sqrt(ex * ex + ey * ey);
+    double worst = -1.0;
+    size_t wi = a;
+    for (size_t i = a + 1; i < b; ++i) {
+      const double dx = pts[i].x - pts[a].x, dy = pts[i].y - pts[a].y;
+      const double d = len > 1e-9 ? std::abs(ex * dy - ey * dx) / len : std::sqrt(dx * dx + dy * dy);
+      if (d > worst) { worst = d; wi = i; }
+    }
+    if (worst > tol) {
+      keep[wi] = 1;
+      stack.push_back({a, wi});
+      stack.push_back({wi, b});
+    }
+  }
+}
+
+}  // namespace
+
+// Lane geometry for drawing the replay. Polylines are simplified to 5 cm,
+// far below what is visible at any replay zoom; the simulation always uses
+// the full-resolution map from the pack.
 std::string map_json(const LaneMap& map) {
   std::string s = "[";
   char tmp[96];
   bool first_lane = true;
+  std::vector<char> keep;
   for (const Lane& l : map.lanes()) {
     if (!first_lane) s += ',';
     first_lane = false;
     std::snprintf(tmp, sizeof tmp, "{\"id\":%d,\"width\":%.2f,\"speed_limit\":%.2f,\"pts\":[", l.id, l.width,
                   l.speed_limit);
     s += tmp;
+    simplify(l.pts, 0.05, keep);
+    bool first = true;
     for (size_t i = 0; i < l.pts.size(); ++i) {
-      std::snprintf(tmp, sizeof tmp, "%s[%.2f,%.2f]", i ? "," : "", l.pts[i].x, l.pts[i].y);
+      if (!keep[i]) continue;
+      std::snprintf(tmp, sizeof tmp, "%s[%.2f,%.2f]", first ? "" : ",", l.pts[i].x, l.pts[i].y);
       s += tmp;
+      first = false;
     }
     s += "]}";
   }

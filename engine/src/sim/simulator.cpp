@@ -343,7 +343,7 @@ RunResult simulate(const Scenario& sc, PlannerEndpoint& planner, const SimConfig
     hash_state(fp, k + 1, ego, agents, static_cast<uint8_t>(mode));
     if (trace) {
       trace->ego(static_cast<int32_t>(k + 1), ego);
-      if ((k + 1) % kAgentFrameEveryTicks == 0) trace->agents(static_cast<int32_t>(k + 1), agents);
+      if ((k + 1) % kAgentFrameEveryTicks == 0) trace->agents(static_cast<int32_t>(k + 1), agents, ego.x, ego.y);
     }
   }
 
