@@ -153,3 +153,32 @@ TEST(Suite, Pdm200ScenarioSuiteIsStable) {
   // Sanity: the reference planner is competent on the synthetic mix.
   EXPECT_LT(collisions, 30);
 }
+
+TEST(Perturbation, SeededAndDeterministic) {
+  const Scenario sc = make("dense_traffic", 12);
+  planners::InProcessEndpoint ep("straight");
+  SimConfig base;
+  SimConfig p = base;
+  p.perturb_dropout = 0.3;
+  p.perturb_pos_noise = 1.0;
+  const RunResult a = simulate(sc, ep, p), b = simulate(sc, ep, p);
+  EXPECT_EQ(a.fingerprint, b.fingerprint);
+  // Perturbations only change what the planner sees; a straight-line
+  // planner ignores agents, so the world is unchanged.
+  EXPECT_EQ(a.fingerprint, simulate(sc, ep, base).fingerprint);
+}
+
+TEST(Perturbation, LatencyLongerThanPeriodStillAppliesPlans) {
+  // PDM reads its map from the pack on disk.
+  const std::string path = ::testing::TempDir() + "perturb-lead_brake-3.crsc";
+  write_file(path, synth::generate("lead_brake", 3));
+  const Scenario sc = load_scenario(path);
+  planners::InProcessEndpoint ep("pdm");
+  SimConfig cfg;
+  cfg.perturb_latency_us = 450'000;  // 4.5 planning periods in flight
+  const RunResult r = simulate(sc, ep, cfg);
+  // The vehicle keeps receiving (late) plans: it must not coast forever.
+  EXPECT_LT(r.metrics.stale_decision_fraction, 1.0);
+  EXPECT_GT(r.metrics.ego_progress_m, 20.0);
+  EXPECT_EQ(r.metrics.deadline_misses, 0);
+}

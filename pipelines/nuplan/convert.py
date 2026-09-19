@@ -330,6 +330,10 @@ def convert_window(nmap, con, tracks, frames, log_name, start, seed):
     return sid, category, build_pack(sid, category, seed, {"states": ego_states, "route": route}, agents, lanes)
 
 
+def log_skip(db: str, location: str) -> None:
+    print(f"skip {db}: {location} (map is Las Vegas)", flush=True)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--db-dir", required=True)
@@ -346,6 +350,10 @@ def main() -> None:
         if not db.endswith(".db") or len(written) >= args.count:
             continue
         con, frames, tracks = load_log(os.path.join(args.db_dir, db))
+        (location,) = con.execute("select location from log").fetchone()
+        if location != "las_vegas":
+            log_skip(db, location)
+            continue
         log_name = db[:-3]
         for start in range(0, len(frames) - WINDOW, args.stride):
             if len(written) >= args.count:

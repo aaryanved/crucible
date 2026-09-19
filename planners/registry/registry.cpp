@@ -7,7 +7,7 @@
 
 namespace crucible::planners {
 
-std::vector<std::string> planner_names() { return {"straight", "pdm"}; }
+std::vector<std::string> planner_names() { return {"straight", "pdm", "learned"}; }
 
 std::unique_ptr<sdk::Planner> make_planner(const std::string& spec) {
   const auto colon = spec.find(':');
@@ -15,6 +15,13 @@ std::unique_ptr<sdk::Planner> make_planner(const std::string& spec) {
   const std::string config = colon == std::string::npos ? "" : spec.substr(colon + 1);
   if (name == "straight") return make_straight();
   if (name == "pdm") return make_pdm(config);
+  if (name == "learned") {
+#if defined(CRUCIBLE_HAVE_ONNX)
+    return make_learned(config);
+#else
+    throw std::runtime_error("learned planner not built (configure with ONNX Runtime)");
+#endif
+  }
   if (name == "sleep" || name == "hog" || name == "crash" || name == "spin" ||
       name == "nondet" || name == "probe") return make_fault_planner(name, config);
   throw std::runtime_error("unknown planner: " + name);

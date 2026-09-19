@@ -73,6 +73,23 @@ void build_observation(const Scenario& sc, const EgoState& ego, const AgentSim& 
   (void)sc;
 }
 
+// Drop and jitter observed agents. Dropped agents are removed by compacting
+// the array, so the planner sees a genuinely shorter list.
+void perturb_observation(const SimConfig& cfg, sdk::Observation& obs) {
+  Rng rng(mix_seed(mix_seed(cfg.seed, 0x7e57ULL), obs.seq));
+  int32_t w = 0;
+  for (int32_t r = 0; r < obs.num_agents; ++r) {
+    if (rng.uniform() < cfg.perturb_dropout) continue;
+    sdk::AgentObs a = obs.agents[r];
+    if (cfg.perturb_pos_noise > 0.0) {
+      a.x += cfg.perturb_pos_noise * rng.normal();
+      a.y += cfg.perturb_pos_noise * rng.normal();
+    }
+    obs.agents[w++] = a;
+  }
+  obs.num_agents = w;
+}
+
 void hash_state(Fingerprint& fp, int64_t k, const EgoState& e, const AgentSim& agents, uint8_t mode) {
   fp.add_i64(k);
   fp.add(e.x); fp.add(e.y); fp.add(e.heading); fp.add(e.v); fp.add(e.a); fp.add(e.steer);
@@ -104,7 +121,7 @@ RunResult simulate(const Scenario& sc, PlannerEndpoint& planner, const SimConfig
   // One arena for every per-run buffer; the tick loop below never allocates
   // (the trace buffer and latency vectors are reserved up front).
   const size_t n_agents = sc.agents.size();
-  Arena big(sizeof(sdk::Observation) + 2 * sizeof(sdk::Trajectory) + n_agents * (sizeof(AgentRuntime) + 256) +
+  Arena big(sizeof(sdk::Observation) + 35 * sizeof(sdk::Trajectory) + n_agents * (sizeof(AgentRuntime) + 256) +
             sc.map.lanes().size() * (n_agents + 1) * 64 + n_agents * sc.ego_log.size() * 8 + (1 << 16));
 
   AgentSimConfig acfg;
@@ -114,6 +131,13 @@ RunResult simulate(const Scenario& sc, PlannerEndpoint& planner, const SimConfig
   MetricsAccumulator metrics(sc, big);
   auto* obs = big.alloc_array<sdk::Observation>(1);
   auto* pending = big.alloc_array<sdk::Trajectory>(1);
+  // Plans accepted but not yet in effect. More than one can be in flight
+  // when an extra actuation latency exceeds the planning period.
+  constexpr int kInFlight = 32;
+  auto* inflight = big.alloc_array<sdk::Trajectory>(kInFlight);
+  auto* inflight_apply = big.alloc_array<int64_t>(kInFlight);
+  auto* inflight_t0 = big.alloc_array<int64_t>(kInFlight);
+  int inflight_head = 0, inflight_n = 0;
   auto* active = big.alloc_array<sdk::Trajectory>(1);
   auto* scratch = big.alloc_array<Candidate>(n_agents > 0 ? n_agents : 1);
 
@@ -178,8 +202,6 @@ RunResult simulate(const Scenario& sc, PlannerEndpoint& planner, const SimConfig
   active->num_points = 0;
   int64_t active_t0_us = 0;
   bool have_active = false;
-  int64_t pending_apply_tick = -1;
-  int64_t pending_t0_us = 0;
   int64_t miss_fire_tick = -1;
   int64_t busy_until_tick = 0;
   Mode mode = Mode::Track;
@@ -212,6 +234,7 @@ RunResult simulate(const Scenario& sc, PlannerEndpoint& planner, const SimConfig
       } else {
         ++seq;
         build_observation(sc, ego, agents, seq, t_us, cfg.budget_us, scratch, *obs);
+        if (cfg.perturb_dropout > 0.0 || cfg.perturb_pos_noise > 0.0) perturb_observation(cfg, *obs);
         pending->num_points = 0;
         PlanResult pr = planner.plan(*obs, *pending, budget_ns);
         if (pr.outcome == PlanOutcome::OnTime && pending->seq != seq) pr.outcome = PlanOutcome::Crashed;
@@ -237,11 +260,16 @@ RunResult simulate(const Scenario& sc, PlannerEndpoint& planner, const SimConfig
         metrics.record_plan_cycle(!on_time);
         if (on_time) {
           res.latency_ticks.push_back(static_cast<int32_t>(lat_ticks));
-          pending_apply_tick = k + lat_ticks;
-          pending_t0_us = t_us;
+          const int64_t apply = k + lat_ticks + cfg.perturb_latency_us / kTickUs;
+          if (inflight_n < kInFlight) {
+            const int slot = (inflight_head + inflight_n) % kInFlight;
+            std::memcpy(&inflight[slot], pending, sizeof(sdk::Trajectory));
+            inflight_apply[slot] = apply;
+            inflight_t0[slot] = t_us;
+            ++inflight_n;
+          }
           busy_until_tick = k + lat_ticks;
-          if (trace)
-            trace->plan(static_cast<int32_t>(k), static_cast<int32_t>(pending_apply_tick), pr.elapsed_ns, 0, *pending);
+          if (trace) trace->plan(static_cast<int32_t>(k), static_cast<int32_t>(apply), pr.elapsed_ns, 0, *pending);
         } else {
           // A late planner keeps its core busy for as long as it actually ran.
           const int64_t busy = lat_ticks > deadline_ticks ? lat_ticks : deadline_ticks + 1;
@@ -255,11 +283,16 @@ RunResult simulate(const Scenario& sc, PlannerEndpoint& planner, const SimConfig
     }
 
     // ---- decision switching ------------------------------------------------
-    if (pending_apply_tick == k) {
-      std::memcpy(active, pending, sizeof(sdk::Trajectory));
-      active_t0_us = pending_t0_us;
+    bool applied = false;
+    while (inflight_n > 0 && inflight_apply[inflight_head] <= k) {
+      std::memcpy(active, &inflight[inflight_head], sizeof(sdk::Trajectory));
+      active_t0_us = inflight_t0[inflight_head];
+      inflight_head = (inflight_head + 1) % kInFlight;
+      --inflight_n;
+      applied = true;
+    }
+    if (applied) {
       have_active = true;
-      pending_apply_tick = -1;
       miss_fire_tick = -1;
       if (mode != Mode::Track && trace) trace->mode(static_cast<int32_t>(k), 0);
       mode = Mode::Track;

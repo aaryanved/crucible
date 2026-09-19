@@ -13,3 +13,4 @@ __pycache__/
 /pipelines/fbgen/
 /bin/
 /web/public/data/
+/planners/learned/model/*.onnx.data

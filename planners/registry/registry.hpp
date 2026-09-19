@@ -15,6 +15,7 @@ std::unique_ptr<sdk::Planner> make_planner(const std::string& spec);
 std::vector<std::string> planner_names();
 
 std::unique_ptr<sdk::Planner> make_straight();
+std::unique_ptr<sdk::Planner> make_learned(const std::string& config);
 std::unique_ptr<sdk::Planner> make_fault_planner(const std::string& kind, const std::string& cfg);
 
 // Runs a planner object on the simulator's own thread and measures the call

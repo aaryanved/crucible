@@ -66,6 +66,11 @@ struct SimConfig {
   // regardless of the host's speed.
   std::vector<int32_t> latency_replay;
   int64_t max_ticks = -1;  // truncate the scenario (testing)
+  // Perturbations for falsification (all seeded by `seed` and the plan
+  // sequence number, so perturbed runs are deterministic too):
+  int64_t perturb_latency_us = 0;   // extra delay before an on-time plan takes effect
+  double perturb_dropout = 0.0;     // probability an agent is missing from an observation
+  double perturb_pos_noise = 0.0;   // std-dev (m) of noise on observed agent positions
   // Called with true just before the first tick and false after the last;
   // lets tests assert properties of the tick loop alone.
   void (*loop_probe)(bool entering) = nullptr;

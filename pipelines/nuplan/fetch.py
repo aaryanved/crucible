@@ -29,6 +29,20 @@ DEFAULT_LOGS = [
     "2021.06.14.16.48.02_veh-12_04978_05337",
     "2021.06.09.11.54.15_veh-12_04366_04810",
 ]
+# Disjoint logs used only to train the learned planner (no overlap with the
+# evaluation suite above).
+TRAIN_LOGS = [
+    "2021.06.07.12.54.00_veh-35_01843_02314",
+    "2021.07.16.18.19.22_veh-35_00440_00858",
+    "2021.07.09.20.59.12_veh-38_01208_01692",
+    "2021.06.14.17.26.26_veh-38_04544_04920",
+    "2021.07.16.18.06.21_veh-38_03231_03712",
+    "2021.06.14.18.42.45_veh-12_03445_03902",
+    "2021.06.09.14.03.17_veh-12_02584_02970",
+    "2021.06.14.16.32.09_veh-35_05038_05402",
+    "2021.05.12.22.00.38_veh-35_01008_01518",
+    "2021.06.28.16.29.11_veh-38_03263_03766",
+]
 MAPS = {
     "us-nv-las-vegas-strip": "maps/us-nv-las-vegas-strip/9.15.1915/map.gpkg",
     "us-pa-pittsburgh-hazelwood": "maps/us-pa-pittsburgh-hazelwood/9.17.1937/map.gpkg",
@@ -42,6 +56,7 @@ def main() -> None:
     ap.add_argument("--out", default="data/nuplan")
     ap.add_argument("--logs", type=int, default=len(DEFAULT_LOGS))
     ap.add_argument("--city", default="us-nv-las-vegas-strip")
+    ap.add_argument("--train", action="store_true", help="fetch the training logs into <out>/train-db")
     args = ap.parse_args()
     os.makedirs(os.path.join(args.out, "db"), exist_ok=True)
     os.makedirs(os.path.join(args.out, "maps"), exist_ok=True)
@@ -53,8 +68,10 @@ def main() -> None:
         os.rename(map_dest + ".part", map_dest)
 
     mini = open_remote_zip("nuplan-v1.1_mini.zip")
-    for name in DEFAULT_LOGS[: args.logs]:
-        dest = os.path.join(args.out, "db", name + ".db")
+    logs, sub = (TRAIN_LOGS, "train-db") if args.train else (DEFAULT_LOGS[: args.logs], "db")
+    os.makedirs(os.path.join(args.out, sub), exist_ok=True)
+    for name in logs:
+        dest = os.path.join(args.out, sub, name + ".db")
         if os.path.exists(dest):
             continue
         print(f"fetching {name}", flush=True)

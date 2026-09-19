@@ -19,6 +19,8 @@
 //   --repeat N           run each scenario N times and check fingerprints
 //   --json               one JSON object per scenario run on stdout
 //   --threads N          parallel scenarios (suite mode)
+//   --perturb-latency-ms N, --dropout P, --pos-noise M
+//                        falsification perturbations (see SimConfig)
 //   --isolation M        inproc (default) | process: planner in its own process
 //                        behind the shared-memory ring
 //   --cpu-cores F        process isolation: cgroup cpu.max quota in cores
@@ -28,7 +30,12 @@
 //                        run the planner host in a locked-down container (Linux)
 //
 //   crucible-sim ipc-bench [--calls N] [--planner SPEC]: engine<->planner round trip
+//   crucible-sim features --suite-dir DIR --out FILE [--stride K]
+//                        learned-planner training pairs from logged states
+//   crucible-sim dagger --suite-dir DIR --policy SPEC --teacher SPEC --beta B --out FILE
+//                        closed-loop states visited by the policy, labelled by the teacher
 #include <algorithm>
+#include <cmath>
 #include <atomic>
 #include <cstdio>
 #include <cstring>
@@ -45,6 +52,8 @@
 #include "crucible/scenario.hpp"
 #include "crucible/simulator.hpp"
 #include "crucible/trace.hpp"
+#include "crucible/util.hpp"
+#include "features.hpp"
 #include "generator.hpp"
 #include "registry.hpp"
 
@@ -180,6 +189,9 @@ int cmd_run(const Args& a) {
   cfg.seed = static_cast<uint64_t>(a.num("seed", 0));
   cfg.reactive_agents = !a.has("no-reactive");
   if (a.has("max-ticks")) cfg.max_ticks = a.num("max-ticks", -1);
+  cfg.perturb_latency_us = a.num("perturb-latency-ms", 0) * 1000;
+  if (a.has("dropout")) cfg.perturb_dropout = std::stod(a.get("dropout"));
+  if (a.has("pos-noise")) cfg.perturb_pos_noise = std::stod(a.get("pos-noise"));
   if (a.has("policy") && !parse_miss_policy(a.get("policy"), cfg.miss_policy)) {
     std::fprintf(stderr, "unknown policy %s\n", a.get("policy").c_str());
     return 2;
@@ -303,6 +315,9 @@ int cmd_serve(const Args&) {
       cfg.seed = static_cast<uint64_t>(t.num("seed", 0));
       cfg.reactive_agents = t.boolean("reactive", true);
       cfg.max_ticks = t.num("max_ticks", -1);
+      cfg.perturb_latency_us = t.num("perturb_latency_us", 0);
+      if (t.has("dropout")) cfg.perturb_dropout = std::stod(t.str("dropout"));
+      if (t.has("pos_noise")) cfg.perturb_pos_noise = std::stod(t.str("pos_noise"));
       if (t.has("policy") && !parse_miss_policy(t.str("policy"), cfg.miss_policy))
         throw std::runtime_error("unknown policy " + t.str("policy"));
       const std::string trace = t.str("trace");
@@ -335,6 +350,135 @@ int cmd_serve(const Args&) {
     }
     std::cout << out << '\n' << std::flush;
   }
+  return 0;
+}
+
+// Training data for the learned planner: for every K-th logged frame with
+// 8 s of future, the features of the logged world and the expert's future
+// waypoints in route coordinates (see features.hpp). Output: "CRFT", u32 N, u32 F, u32 T, then X (N*F f32),
+// Y (N*T f32) and a u32 scenario index per sample.
+int cmd_features(const Args& a) {
+  const auto files = suite_files(a.get("suite-dir"));
+  const int stride = static_cast<int>(a.num("stride", 2));
+  std::vector<float> X, Y;
+  std::vector<uint32_t> group;
+  std::vector<float> f(learned::kFeatures);
+  auto agents = std::make_unique<sdk::AgentObs[]>(sdk::kMaxAgents);
+  for (size_t si = 0; si < files.size(); ++si) {
+    const Scenario sc = load_scenario(files[si]);
+    learned::Featurizer feat(sc);
+    const int per = static_cast<int>(learned::kOutDt * 1e6 / static_cast<double>(sc.log_dt_us) + 0.5);
+    const int n = static_cast<int>(sc.ego_log.size());
+    for (int k = 0; k + per * learned::kOutPts < n; k += stride) {
+      const EgoState& e = sc.ego_log[static_cast<size_t>(k)];
+      sdk::EgoObs ego{e.x, e.y, e.heading, e.v, e.a, e.steer};
+      int m = 0;
+      for (const auto& t : sc.agents) {
+        if (m == sdk::kMaxAgents) break;
+        if (static_cast<size_t>(k) >= t.states.size() || !t.states[static_cast<size_t>(k)].valid) continue;
+        const AgentState& st = t.states[static_cast<size_t>(k)];
+        agents[m++] = {t.id, static_cast<int32_t>(t.type), st.x, st.y, st.heading, st.vx, st.vy, t.length, t.width};
+      }
+      feat.features(ego, agents.get(), m, f.data());
+      X.insert(X.end(), f.begin(), f.end());
+      double s0, d0;
+      feat.route().project(e.x, e.y, s0, d0);
+      for (int j = 1; j <= learned::kOutPts; ++j) {
+        const EgoState& fu = sc.ego_log[static_cast<size_t>(k + j * per)];
+        double sj, dj;
+        feat.route().project(fu.x, fu.y, sj, dj);
+        Y.push_back(static_cast<float>((sj - s0) / learned::kPosScale));
+        Y.push_back(static_cast<float>(dj / learned::kLatScale));
+      }
+      group.push_back(static_cast<uint32_t>(si));
+    }
+  }
+  std::vector<uint8_t> out;
+  auto put = [&](const void* p, size_t n) { out.insert(out.end(), static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + n); };
+  const uint32_t hdr[4] = {0x54465243u, static_cast<uint32_t>(group.size()), learned::kFeatures, 2 * learned::kOutPts};
+  put(hdr, sizeof hdr);
+  put(X.data(), X.size() * 4);
+  put(Y.data(), Y.size() * 4);
+  put(group.data(), group.size() * 4);
+  write_file(a.get("out"), out);
+  std::printf("%zu samples from %zu scenarios -> %s\n", group.size(), files.size(), a.get("out").c_str());
+  return 0;
+}
+
+// DAgger data collection. Runs the policy in closed loop; at every planning
+// call the teacher plans from the same observation and its plan becomes the
+// label. With probability beta (seeded per call) the teacher's plan is the
+// one executed, so early iterations stay near good states.
+class DaggerEndpoint final : public PlannerEndpoint {
+ public:
+  DaggerEndpoint(const std::string& policy, const std::string& teacher, double beta, std::vector<float>& X,
+                 std::vector<float>& Y, std::vector<uint32_t>& G)
+      : policy_(planners::make_planner(policy)), teacher_(planners::make_planner(teacher)), beta_(beta),
+        X_(X), Y_(Y), G_(G), f_(learned::kFeatures), t_(std::make_unique<sdk::Trajectory>()) {}
+  std::string name() const override { return "dagger"; }
+  void reset(const sdk::EpisodeContext& ctx) override {
+    policy_->reset(ctx);
+    teacher_->reset(ctx);
+    sc_ = std::make_unique<Scenario>(load_scenario(ctx.pack_path));
+    feat_ = std::make_unique<learned::Featurizer>(*sc_);
+    ++group_;
+  }
+  PlanResult plan(const sdk::Observation& obs, sdk::Trajectory& out, int64_t) override {
+    teacher_->plan(obs, *t_);
+    policy_->plan(obs, out);
+    feat_->features(obs.ego, obs.agents, obs.num_agents, f_.data());
+    double s0, d0;
+    feat_->route().project(obs.ego.x, obs.ego.y, s0, d0);
+    X_.insert(X_.end(), f_.begin(), f_.end());
+    for (int j = 1; j <= learned::kOutPts; ++j) {
+      const auto& p = t_->points[std::min(5 * j, t_->num_points - 1)];
+      double sj, dj;
+      feat_->route().project(p.x, p.y, sj, dj);
+      Y_.push_back(static_cast<float>((sj - s0) / learned::kPosScale));
+      Y_.push_back(static_cast<float>(dj / learned::kLatScale));
+    }
+    G_.push_back(group_);
+    Rng r(mix_seed(obs.seq, group_));
+    if (r.uniform() < beta_) std::memcpy(&out, t_.get(), sizeof(sdk::Trajectory));
+    PlanResult res;
+    res.outcome = PlanOutcome::OnTime;
+    return res;
+  }
+
+ private:
+  std::unique_ptr<sdk::Planner> policy_, teacher_;
+  double beta_;
+  std::vector<float>& X_;
+  std::vector<float>& Y_;
+  std::vector<uint32_t>& G_;
+  std::vector<float> f_;
+  std::unique_ptr<sdk::Trajectory> t_;
+  std::unique_ptr<Scenario> sc_;
+  std::unique_ptr<learned::Featurizer> feat_;
+  uint32_t group_ = 0;
+};
+
+void write_features(const std::string& path, const std::vector<float>& X, const std::vector<float>& Y,
+                    const std::vector<uint32_t>& G) {
+  std::vector<uint8_t> out;
+  auto put = [&](const void* p, size_t n) { out.insert(out.end(), static_cast<const uint8_t*>(p), static_cast<const uint8_t*>(p) + n); };
+  const uint32_t hdr[4] = {0x54465243u, static_cast<uint32_t>(G.size()), learned::kFeatures, 2 * learned::kOutPts};
+  put(hdr, sizeof hdr);
+  put(X.data(), X.size() * 4);
+  put(Y.data(), Y.size() * 4);
+  put(G.data(), G.size() * 4);
+  write_file(path, out);
+}
+
+int cmd_dagger(const Args& a) {
+  const auto files = suite_files(a.get("suite-dir"));
+  std::vector<float> X, Y;
+  std::vector<uint32_t> G;
+  DaggerEndpoint ep(a.get("policy"), a.get("teacher", "pdm"), a.has("beta") ? std::stod(a.get("beta")) : 0.5, X, Y, G);
+  SimConfig cfg;
+  for (const auto& f : files) simulate(load_scenario(f), ep, cfg);
+  write_features(a.get("out"), X, Y, G);
+  std::printf("%zu samples from %zu closed-loop rollouts -> %s\n", G.size(), files.size(), a.get("out").c_str());
   return 0;
 }
 
@@ -375,6 +519,8 @@ int main(int argc, char** argv) {
     if (a.cmd == "trace-dump") return cmd_trace_dump(a);
     if (a.cmd == "serve") return cmd_serve(a);
     if (a.cmd == "ipc-bench") return cmd_ipc_bench(a);
+    if (a.cmd == "features") return cmd_features(a);
+    if (a.cmd == "dagger") return cmd_dagger(a);
   } catch (const std::exception& e) {
     std::fprintf(stderr, "error: %s\n", e.what());
     return 1;
