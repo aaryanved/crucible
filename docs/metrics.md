@@ -64,7 +64,8 @@ with at least one.
 
 The expert path is the polyline through the logged (human) ego positions.
 The ego's rear axle is projected onto it every tick (windowed search that
-cannot move backwards by more than two segments).
+cannot move backwards by more than two segments, and looks ahead at least 40
+samples and 40 m, so it passes a stretch where the expert waited in place).
 
     ego_progress_m    = max(0, s(e_N) − s(e_0))
     expert_progress_m = arc length of the whole expert polyline

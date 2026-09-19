@@ -36,11 +36,14 @@ MetricsAccumulator::MetricsAccumulator(const Scenario& sc, Arena& arena) : sc_(s
 
 double MetricsAccumulator::expert_arclength(double x, double y) {
   // Windowed projection onto the expert polyline, moving forward from the
-  // previous match (the ego cannot reverse).
+  // previous match (the ego cannot reverse). The window spans at least 40
+  // samples and 40 m of path, so it reaches past an expert that waited in
+  // place (a long stationary run is many samples at one point).
   double best = 1e300, best_s = expert_s_[expert_hint_];
   int32_t best_i = expert_hint_;
   const int32_t lo = expert_hint_ > 2 ? expert_hint_ - 2 : 0;
-  const int32_t hi = expert_hint_ + 40 < n_expert_ - 1 ? expert_hint_ + 40 : n_expert_ - 1;
+  int32_t hi = expert_hint_ + 40 < n_expert_ - 1 ? expert_hint_ + 40 : n_expert_ - 1;
+  while (hi < n_expert_ - 1 && expert_s_[hi] < expert_s_[expert_hint_] + 40.0) ++hi;
   for (int32_t i = lo; i < hi; ++i) {
     const auto& a = sc_.ego_log[static_cast<size_t>(i)];
     const auto& b = sc_.ego_log[static_cast<size_t>(i + 1)];
