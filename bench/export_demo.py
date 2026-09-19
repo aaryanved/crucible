@@ -1,0 +1,113 @@
+"""Build the static demo dataset served by the web app (web/public/data).
+
+    python bench/export_demo.py --suite nuplan-200 --a pdm --b SPEC --title "..." [--top 24]
+
+Everything is produced by running the system: both planners over the suite
+(crucible-sim), the paired statistics (crucible_agg), and full traces for the
+most divergent scenarios on both sides, decoded to replay JSON.
+"""
+
+from __future__ import annotations
+
+import argparse
+import datetime
+import glob
+import json
+import os
+import shutil
+import subprocess
+import sys
+import tempfile
+
+sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
+from lib import ROOT, SIM, SUITES, log  # noqa: E402
+
+sys.path.insert(0, os.path.join(ROOT, "aggregator"))
+from crucible_agg.compare import compare  # noqa: E402
+
+CRUCIBLE = os.path.join(ROOT, "bin", "crucible")
+OUT = os.path.join(ROOT, "web", "public", "data")
+
+
+def run(suite: str, spec: str, extra: list[str]) -> dict[str, dict]:
+    p = subprocess.run([SIM, "run", "--suite-dir", suite, "--planner", spec, "--json", "--threads",
+                        str(os.cpu_count() or 4), *extra], check=True, capture_output=True, text=True)
+    rows = [json.loads(l) for l in p.stdout.splitlines() if l.startswith("{")]
+    return {r["scenario_id"]: {"metrics": r["metrics"], "category": "", "fault": r["fault"],
+                               "fingerprint": r["fingerprint"], "latency_ticks": r["latency_ticks"]} for r in rows}
+
+
+def category(pack: str) -> str:
+    out = subprocess.run([SIM, "info", "--scenario", pack], check=True, capture_output=True, text=True).stdout
+    return out.split("category=")[1].split()[0]
+
+
+def main() -> None:
+    ap = argparse.ArgumentParser()
+    ap.add_argument("--suite", default="nuplan-200")
+    ap.add_argument("--a", default="pdm")
+    ap.add_argument("--b", required=True)
+    ap.add_argument("--label-a", default="")
+    ap.add_argument("--label-b", default="")
+    ap.add_argument("--title", default="")
+    ap.add_argument("--run-args", default="", help="extra crucible-sim run args for both sides")
+    ap.add_argument("--top", type=int, default=24)
+    ap.add_argument("--improved", type=int, default=6)
+    args = ap.parse_args()
+
+    suite = os.path.join(SUITES, args.suite)
+    extra = args.run_args.split()
+    log("running A", args.a)
+    ra = run(suite, args.a, extra)
+    log("running B", args.b)
+    rb = run(suite, args.b, extra)
+    for sid in ra:
+        cat = category(os.path.join(suite, sid + ".crsc"))
+        ra[sid]["category"] = cat
+        if sid in rb:
+            rb[sid]["category"] = cat
+    rep = compare(ra, rb, resamples=10_000)
+
+    if os.path.exists(OUT):
+        shutil.rmtree(OUT)
+    os.makedirs(os.path.join(OUT, "traces"))
+    worst = [s for s in rep["scenarios"] if s["score"] > 0][: args.top]
+    best = [s for s in reversed(rep["scenarios"]) if s["score"] < 0][: args.improved]
+    tmp = tempfile.mkdtemp()
+    for s in worst + best:
+        sid = s["scenario_id"]
+        for side, spec in (("a", args.a), ("b", args.b)):
+            raw = os.path.join(tmp, f"{side}-{sid}.crtr.zst")
+            subprocess.run([SIM, "run", "--scenario", os.path.join(suite, sid + ".crsc"), "--planner", spec,
+                            "--trace", raw, *extra], check=True, capture_output=True)
+            subprocess.run([CRUCIBLE, "trace-json", raw, os.path.join(OUT, "traces", f"{side}-{sid}.json")], check=True)
+            s[f"trace_{side}"] = f"traces/{side}-{sid}.json"
+        s["latency_a"] = ra[sid]["latency_ticks"]
+        s["latency_b"] = rb[sid]["latency_ticks"]
+    shutil.rmtree(tmp)
+    # Only scenarios with traces keep a trace link.
+    for s in rep["scenarios"]:
+        s.setdefault("trace_a", "")
+        s.setdefault("trace_b", "")
+    rep["id"] = "flagship"
+    rep["title"] = args.title
+    rep["suite"] = args.suite
+    rep["planner_a"] = args.label_a or args.a
+    rep["planner_b"] = args.label_b or args.b
+    rep["spec_a"] = args.a
+    rep["spec_b"] = args.b
+    rep["run_args"] = args.run_args
+    rep["generated_at"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
+    with open(os.path.join(OUT, "flagship.json"), "w") as f:
+        json.dump(rep, f, separators=(",", ":"))
+
+    sweeps = {}
+    for p in glob.glob(os.path.join(ROOT, "bench", "out", "budget_sweep_*.json")):
+        sweeps[os.path.basename(p)[len("budget_sweep_"):-5]] = json.load(open(p))
+    with open(os.path.join(OUT, "sweep.json"), "w") as f:
+        json.dump(sweeps, f, separators=(",", ":"))
+    log(f"wrote {OUT}: {len(worst)} regressed + {len(best)} improved scenarios with traces")
+
+
+if __name__ == "__main__":
+    main()

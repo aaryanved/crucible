@@ -12,3 +12,4 @@ __pycache__/
 /web/.vite/
 /pipelines/fbgen/
 /bin/
+/web/public/data/
