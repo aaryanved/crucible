@@ -5,10 +5,11 @@ type Key = "collision_rate" | "miss_rate" | "progress";
 const KEYS: [Key, string][] = [["collision_rate", "collision"], ["miss_rate", "deadline miss"], ["progress", "progress"]];
 const STYLE = [{ dash: "", color: "var(--ink)" }, { dash: "5 3", color: "var(--plan-a)" }];
 
-export function BudgetCurve({ sweeps }: { sweeps: Record<string, Sweep> }) {
-  const planners = Object.keys(sweeps).sort();
+export function BudgetCurve({ sweeps, preferSuite }: { sweeps: Record<string, Sweep>; preferSuite?: string }) {
+  // The rule-based planner is the reference: first, solid line.
+  const planners = Object.keys(sweeps).sort((a, b) => (a === "pdm" ? -1 : b === "pdm" ? 1 : a.localeCompare(b)));
   const suites = useMemo(() => [...new Set(planners.flatMap((p) => Object.keys(sweeps[p].suites)))].sort().reverse(), [planners, sweeps]);
-  const [suite, setSuite] = useState(suites[0] ?? "");
+  const [suite, setSuite] = useState(preferSuite && suites.includes(preferSuite) ? preferSuite : suites[0] ?? "");
   const [key, setKey] = useState<Key>("collision_rate");
   const budgets = [...new Set(planners.flatMap((p) => sweeps[p].budgets_ms))].sort((a, b) => a - b);
   const [idx, setIdx] = useState(budgets.length - 1);

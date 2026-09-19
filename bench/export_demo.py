@@ -53,6 +53,15 @@ def category(pack: str) -> str:
     return out.split("category=")[1].split()[0]
 
 
+def write_summary(rep: dict) -> None:
+    """The committed record of the published comparison (bench/out/flagship.json)."""
+    keep = {k: rep.get(k) for k in ("title", "suite", "planner_a", "planner_b", "spec_a", "spec_b", "run_args",
+                                    "generated_at", "n_pairs", "verdict", "resamples", "fdr", "metrics", "sprt")}
+    keep["worst"] = [{k: s[k] for k in ("scenario_id", "category", "score")} for s in rep["scenarios"][:10]]
+    with open(os.path.join(ROOT, "bench", "out", "flagship.json"), "w") as f:
+        json.dump(keep, f, indent=1)
+
+
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--suite", default="nuplan-200")
@@ -110,6 +119,8 @@ def main() -> None:
     rep["generated_at"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
     with open(os.path.join(OUT, "flagship.json"), "w") as f:
         json.dump(rep, f, separators=(",", ":"))
+
+    write_summary(rep)
 
     sweeps = {}
     for p in glob.glob(os.path.join(ROOT, "bench", "out", "budget_sweep_*.json")):

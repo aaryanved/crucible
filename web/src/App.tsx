@@ -26,8 +26,11 @@ function ReportView({ report, sweeps, scenario }: { report: Report; sweeps: Reco
         {current ? <ReplayPanel scenario={current} labelA={labelA} labelB={labelB} /> : <div className="card empty">no traced scenarios</div>}
         <div className="lower">
           <MetricTable report={report} />
-          {sweeps && <BudgetCurve sweeps={sweeps} />}
+          {sweeps && <BudgetCurve sweeps={sweeps} preferSuite={report.suite} />}
         </div>
+        {report.suite?.startsWith("nuplan") && (
+          <footer className="attr">Scenarios converted from nuPlan (Motional), CC BY-NC-SA 4.0.</footer>
+        )}
       </main>
     </div>
   );

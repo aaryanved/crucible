@@ -271,3 +271,5 @@ table.metrics { width: 100%; border-collapse: collapse; }
   .metrics td.ci, .metrics th:nth-child(5) { display: none; }
 }
 .table-scroll { overflow-x: auto; }
+
+.attr { font: 400 11px var(--font-mono); color: var(--ink-4); padding: 0 2px; }

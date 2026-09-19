@@ -88,3 +88,5 @@ jobs:
         with:
           node-version: 22
       - run: cd web && npm ci && npm run build
+      - name: README numbers match bench/RESULTS.md
+        run: python3 bench/check_readme.py
