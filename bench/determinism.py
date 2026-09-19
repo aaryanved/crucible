@@ -10,6 +10,15 @@ per-scenario fingerprints are then compared across platforms.
 Platforms: this host (native build) and every engine image given with
 --image (default: the Debian/glibc and Alpine/musl images, which run under
 the host's container runtime).
+
+The planning budget is 1 s (planning period 100 ms). This isolates the
+simulator's determinism from deadline timing: with the usual 100 ms budget,
+an oversubscribed or emulated host occasionally runs a planning call past
+its deadline, and that run then legitimately diverges (the outcome is
+recorded and replayable; see docs/determinism.md). A first run of this
+benchmark at 100 ms on a machine shared with another 10-thread job saw
+exactly that: 23 of 10,000 native runs and 1 of 10,000 emulated x86-64
+runs had a late call.
 """
 
 from __future__ import annotations
@@ -44,12 +53,13 @@ def main() -> None:
     ap.add_argument("--repeats", type=int, default=10)
     ap.add_argument("--planner", default="pdm")
     ap.add_argument("--image", action="append", default=None)
+    ap.add_argument("--budget-ms", default="1000")
     args = ap.parse_args()
     ensure_suite("synthetic-1000", 1000, 100000)
     suite = os.path.join(SUITES, args.suite)
     images = args.image or ["crucible-engine:debian", "crucible-engine:alpine"]
     rows = []
-    run_args = ["run", "--planner", args.planner, "--repeat", str(args.repeats), "--json"]
+    run_args = ["run", "--planner", args.planner, "--repeat", str(args.repeats), "--json", "--budget-ms", args.budget_ms]
 
     t0 = time.monotonic()
     p = subprocess.run([SIM, *run_args, "--suite-dir", suite, "--threads", str(os.cpu_count() or 4)],
@@ -77,7 +87,7 @@ def main() -> None:
             f"{r['cross_platform_diffs']} scenarios differ from {rows[0]['platform']}")
         del r["fps"]
     write_json("determinism.json", {"host": machine(), "suite": args.suite, "planner": args.planner,
-                                     "repeats": args.repeats, "platforms": rows})
+                                     "repeats": args.repeats, "budget_ms": int(args.budget_ms), "platforms": rows})
 
 
 if __name__ == "__main__":

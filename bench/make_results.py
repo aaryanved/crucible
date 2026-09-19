@@ -171,7 +171,10 @@ def sec6(lines: list[str]) -> None:
     if not d:
         return
     lines += ["## 6. Determinism across platforms", "",
-              f"`{d['suite']}` with `{d['planner']}`, every scenario run {d['repeats']}× per platform.", ""]
+              f"`{d['suite']}` with `{d['planner']}`, every scenario run {d['repeats']}× per platform, planning "
+              f"budget {d.get('budget_ms', 100)} ms so that host load cannot push a call past its deadline "
+              "(deadline behaviour is measured separately in the performance targets). The x86-64 row runs under "
+              "emulation on the arm64 host.", ""]
     rows = [[p["platform"], f"{p['runs']:,}", p["mismatches"], p["digest"], p["cross_platform_diffs"]]
             for p in d["platforms"]]
     lines += [table(["platform", "runs", "repeat mismatches", "suite digest", "scenarios differing from first row"], rows),
