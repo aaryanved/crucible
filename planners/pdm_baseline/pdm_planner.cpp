@@ -310,7 +310,8 @@ void PdmPlanner::rollout(const sdk::Observation& obs, Proposal& p) const {
       if (dm::abs(ad - d) > lat_margin) continue;
       const double ds = as - s;
       if (ds <= 0.0) continue;
-      const double g = ds - 0.5 * (ego_length_ + ag.length) + wheelbase_ * 0.5;
+      // Bumper gap: s is the rear axle, half a wheelbase behind the ego centre.
+      const double g = ds - 0.5 * (ego_length_ + ag.length) - wheelbase_ * 0.5;
       if (g < gap) {
         gap = g;
         // Speed of the agent along the path.
