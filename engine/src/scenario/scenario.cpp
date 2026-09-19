@@ -74,9 +74,30 @@ Scenario parse_scenario(const uint8_t* data, size_t size, const std::string& ori
       out.agents.push_back(std::move(t));
     }
   }
+  if (s->signals()) {
+    for (const fb::Signal* sg : *s->signals()) {
+      SignalTrack t;
+      t.lane = sg->lane();
+      if (sg->states())
+        for (auto v : *sg->states()) t.states.push_back(static_cast<uint8_t>(v));
+      out.signals.push_back(std::move(t));
+    }
+    std::sort(out.signals.begin(), out.signals.end(),
+              [](const SignalTrack& a, const SignalTrack& b) { return a.lane < b.lane; });
+  }
   std::sort(out.agents.begin(), out.agents.end(),
             [](const AgentTrack& a, const AgentTrack& b) { return a.id < b.id; });
   return out;
+}
+
+uint8_t Scenario::signal_state(int32_t lane, int64_t t_us) const {
+  auto it = std::lower_bound(signals.begin(), signals.end(), lane,
+                             [](const SignalTrack& t, int32_t l) { return t.lane < l; });
+  if (it == signals.end() || it->lane != lane || it->states.empty()) return 0;
+  int64_t i = t_us / log_dt_us;
+  if (i < 0) i = 0;
+  if (i >= static_cast<int64_t>(it->states.size())) i = static_cast<int64_t>(it->states.size()) - 1;
+  return it->states[static_cast<size_t>(i)];
 }
 
 Scenario load_scenario(const std::string& path) {

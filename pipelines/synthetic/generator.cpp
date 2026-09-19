@@ -76,7 +76,16 @@ struct World {
   std::vector<Veh> veh;  // veh[0] is the ego
   std::vector<Ped> peds;
   double duration = 15.0;
+  // Signalled lanes: lane id and the time its signal turns green (red before).
+  std::vector<std::pair<int32_t, double>> signals;
+  double t = 0.0;  // current simulation time, for signal state
 };
+
+bool red_at(const World& w, int32_t lane) {
+  for (const auto& [l, t_green] : w.signals)
+    if (l == lane) return w.t < t_green;
+  return false;
+}
 
 LaneSpec straight_lane(int32_t id, double y, double x0, double x1, double limit) {
   LaneSpec l;
@@ -137,6 +146,18 @@ bool find_leader(const World& w, const Veh& me, double& gap, double& lead_v, boo
       gap = ds - 0.5 * (me.length + o.length);
       lead_v = o.v;
       lead_is_obstacle = o.parked;
+      found = true;
+    }
+  }
+  // A red signal on the next lane: its stop line (our lane's end) is a
+  // stationary leader.
+  if (!l->successors.empty() && red_at(w, l->successors.front())) {
+    const double ds = l->length - me.s;
+    if (ds > 0.0 && ds < best) {
+      best = ds;
+      gap = ds - 0.5 * me.length;
+      lead_v = 0.0;
+      lead_is_obstacle = false;
       found = true;
     }
   }
@@ -225,6 +246,7 @@ void simulate(World& w) {
   }
   for (int step = 1; step <= n_steps; ++step) {
     const double t = step * kDt;
+    w.t = t;
     // Accelerations from a snapshot of the world (Jacobi update).
     std::vector<double> acc(w.veh.size(), 0.0);
     for (size_t i = 0; i < w.veh.size(); ++i) {
@@ -551,6 +573,33 @@ void apply_limits(World& w) {
 
 }  // namespace
 
+// A signalised junction: an approach lane, a signalled junction lane that
+// is red for the first 4-9 s, and an exit lane. The expert and the other
+// traffic stop at the line and go on green.
+void gen_signal_stop(World& w, Rng& rng) {
+  const double limit = rng.uniform(11.0, 15.0);
+  const double approach = rng.uniform(80.0, 140.0);
+  LaneSpec a = straight_lane(0, 0.0, 0.0, approach, limit);
+  LaneSpec j = straight_lane(1, 0.0, approach, approach + 30.0, limit);
+  LaneSpec x = straight_lane(2, 0.0, approach + 30.0, approach + 400.0, limit);
+  a.succ = {1};
+  j.succ = {2};
+  w.specs = {a, j, x};
+  build_map(w);
+  const double t_green = rng.uniform(4.0, 9.0);
+  w.signals.push_back({1, t_green});
+  const double v = rng.uniform(7.0, limit * 0.9);
+  w.veh.push_back(make_ego(rng, 0, 10.0, v, limit * 0.95));
+  int32_t id = 1;
+  scatter(w, rng, {0}, rng.uniform_int(0, 2), 30.0, approach - 20.0, 5.0, limit, id);
+  scatter(w, rng, {2}, rng.uniform_int(1, 3), 20.0, 150.0, 8.0, limit, id);
+}
+
+const std::vector<std::string>& extra_categories() {
+  static const std::vector<std::string> c = {"signal_stop"};
+  return c;
+}
+
 const std::vector<std::string>& categories() {
   static const std::vector<std::string> c = {"follow_lead",  "lead_brake", "cut_in",        "stationary_obstacle",
                                              "stop_and_go",  "curved_road", "merge",        "pedestrian_crossing",
@@ -574,6 +623,7 @@ std::vector<uint8_t> generate(const std::string& category, uint64_t seed, std::s
   else if (category == "pedestrian_crossing") gen_pedestrian(w, rng);
   else if (category == "dense_traffic") gen_dense(w, rng);
   else if (category == "speed_limit_drop") gen_speed_drop(w, rng);
+  else if (category == "signal_stop") gen_signal_stop(w, rng);
   else throw std::runtime_error("unknown category " + category);
 
   apply_limits(w);
@@ -631,8 +681,21 @@ std::vector<uint8_t> generate(const std::string& category, uint64_t seed, std::s
   const auto elog_v = fbb.CreateVectorOfStructs(elog);
   const auto route_v = fbb.CreateVector(ego.route);
   const auto agents_v = fbb.CreateVector(agents);
+  // Signals only for categories that have them, so other packs keep their bytes.
+  flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<fb::Signal>>> signals_v = 0;
+  if (!w.signals.empty()) {
+    std::vector<flatbuffers::Offset<fb::Signal>> sigs;
+    const size_t n = w.veh[0].elog.size();
+    for (const auto& [lane, t_green] : w.signals) {
+      std::vector<uint8_t> st(n);
+      for (size_t i = 0; i < n; ++i) st[i] = static_cast<double>(i) * 0.1 < t_green ? fb::SignalState_Red : fb::SignalState_Green;
+      const auto states = fbb.CreateVector(st);
+      sigs.push_back(fb::CreateSignal(fbb, lane, states));
+    }
+    signals_v = fbb.CreateVector(sigs);
+  }
   auto sc = fb::CreateScenario(fbb, id_s, cat_s, src_s, seed, kLogDtUs, static_cast<int64_t>(w.duration * 1e6), map,
-                               4.8, 2.0, 2.9, elog_v, route_v, agents_v);
+                               4.8, 2.0, 2.9, elog_v, route_v, agents_v, signals_v);
   fb::FinishScenarioBuffer(fbb, sc);
   return {fbb.GetBufferPointer(), fbb.GetBufferPointer() + fbb.GetSize()};
 }

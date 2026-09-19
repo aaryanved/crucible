@@ -23,6 +23,7 @@ struct PdmConfig {
   double aggressiveness = 1.0;  // scales IDM max acceleration
   double ttc_threshold_s = 1.0;
   double max_lat_accel = 2.5;   // curve speed limit
+  bool obey_signals = true;     // `signals=0`: ignore traffic lights (ablation)
   // Injected regression (validation only): in a deterministic fraction
   // `affect` of scenarios (by scenario id hash) the planner sees agents as
   // they were `stale_ms` ago, like a perception latency bug.
@@ -55,6 +56,8 @@ class PdmPlanner final : public sdk::Planner {
   int32_t lane_hint_ = -1;
   int32_t lane_ = -1, left_ = -1, right_ = -1;
   double lane_width_ = 3.6, ego_d_ = 0.0, path_s0_ = 0.0;
+  double stop_s_ = -1.0;  // path arc length of a red stop line ahead, or -1
+  bool stop_feasible_ = false;
   int n_path_ = 0, n_agents_ = 0, last_choice_ = -1;
   std::vector<double> path_x_, path_y_, path_h_, path_k_, path_vlim_, path_sin_, path_cos_;
   std::vector<char> agent_relevant_;

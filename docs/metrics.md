@@ -21,7 +21,7 @@ first contact. `first_collision_s` is `k·Δt` of the first contact (−1 if non
 ego frame. Let `r_f` be the agent centre's forward offset from the ego
 centre.
 
-* not at fault if the ego is stopped (`v < 0.1 m/s`), or the agent is behind
+* not at fault if the ego is stopped or creeping (`v < 0.5 m/s`), or the agent is behind
   (`r_f < −L/4`, i.e. it ran into the ego);
 * side contact (`|r_f| < L/4`): at fault iff the ego's lateral approach speed
   towards the agent exceeds the agent's approach speed towards the ego;
@@ -47,6 +47,14 @@ distribution.
 corners lies outside every lane corridor (points within half a lane width of
 a lane centreline segment, not beyond the lane's ends).
 `drivable_violation_fraction = violating ticks / N`.
+
+**Red-light violation.** A lane with a traffic signal (in nuPlan, a lane
+connector through an intersection) has its stop line at its start. Every
+tick, the point at the centre of the ego's front bumper is matched to the
+lane containing it (heading-aware). A violation is counted when that lane
+changes to a signalled lane, the bumper is within its first 3 m, and the
+lane's signal is red. Reported: `red_light_violations` (count); the
+aggregate is the fraction of scenarios with at least one.
 
 ## Progress
 
@@ -107,6 +115,7 @@ Over the `n` scenarios of a run:
 | `at_fault_collision_rate` | fraction with `at_fault_collisions > 0` |
 | `ttc_violation_rate` | fraction with `min_ttc_s < 1.5` |
 | `drivable_violation_rate` | fraction with `drivable_violation_fraction > 0` |
+| `red_light_violation_rate` | fraction with `red_light_violations > 0` |
 | `mean_progress_ratio` | mean of `progress_ratio` |
 | `mean_comfort_violation` | mean of `comfort_violation_fraction` |
 | `mean_deadline_miss_rate` | mean of `deadline_miss_rate` |

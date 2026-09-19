@@ -70,6 +70,7 @@ export interface TraceMeta {
   agents: { id: number; type: number; length: number; width: number }[];
   expert: [number, number][];
   lanes: Lane[];
+  signals?: { lane: number; s: string }[];  // one digit per 100 ms: 0 unknown, 1 green, 2 yellow, 3 red
 }
 export interface Replay {
   meta: TraceMeta;
@@ -127,6 +128,7 @@ export const METRIC_LABEL: Record<string, string> = {
   ttc_violation: "TTC < 1.5 s",
   min_ttc_s: "Min TTC (s)",
   drivable_violation: "Off drivable area",
+  red_light_violation: "Red-light violation",
   progress_ratio: "Progress vs expert",
   comfort_violation: "Comfort violation",
   speeding: "Speeding",

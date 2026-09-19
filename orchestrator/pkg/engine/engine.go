@@ -57,6 +57,7 @@ type Metrics struct {
 	MinTTCS                   float64 `json:"min_ttc_s"`
 	TTCViolationFraction      float64 `json:"ttc_violation_fraction"`
 	DrivableViolationFraction float64 `json:"drivable_violation_fraction"`
+	RedLightViolations        int     `json:"red_light_violations"`
 	EgoProgressM              float64 `json:"ego_progress_m"`
 	ExpertProgressM           float64 `json:"expert_progress_m"`
 	ProgressRatio             float64 `json:"progress_ratio"`

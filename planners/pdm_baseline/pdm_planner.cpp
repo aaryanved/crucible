@@ -61,6 +61,7 @@ PdmConfig PdmConfig::parse(const std::string& cfg) {
       else if (k == "aggr") c.aggressiveness = v;
       else if (k == "ttc") c.ttc_threshold_s = v;
       else if (k == "affect") c.affect = v;
+      else if (k == "signals") c.obey_signals = v != 0.0;
       else if (k == "stale_ms") c.stale_ms = v;
     }
     start = end + 1;
@@ -115,10 +116,16 @@ void PdmPlanner::build_path(const sdk::Observation& obs) {
   right_ = lane ? lane->right : -1;
   lane_width_ = lane ? lane->width : 3.6;
 
+  auto red = [&](int32_t lane) {
+    for (int32_t i = 0; i < obs.num_signals; ++i)
+      if (obs.signals[i].lane == lane) return obs.signals[i].state == sdk::kSignalRed;
+    return false;
+  };
   int32_t cur = f.lane;
   double s = f.s - 5.0;
   n_path_ = 0;
   path_s0_ = 5.0;  // ego sits 5 m into the path
+  stop_s_ = -1.0;
   while (n_path_ < kMaxPath && cur >= 0) {
     const Lane* l = map.lane(cur);
     double x, y, h;
@@ -144,6 +151,8 @@ void PdmPlanner::build_path(const sdk::Observation& obs) {
       }
       s -= l->length;
       cur = next;
+      // Entering a lane whose signal is red: its start is a stop line.
+      if (cfg_.obey_signals && stop_s_ < 0.0 && red(cur)) stop_s_ = static_cast<double>(n_path_) * kPathDs - s;
     }
   }
   // Curvature from heading differences; curve speed limit v^2 * k <= a_lat.
@@ -298,6 +307,17 @@ void PdmPlanner::rollout(const sdk::Observation& obs, Proposal& p) const {
         has = true;
       }
     }
+    // A red stop line ahead acts as a stationary leader, unless the vehicle
+    // could not stop for it at a hard 6 m/s^2 from where it started
+    // (dilemma zone: stopping would be the more dangerous choice).
+    if (stop_s_ >= 0.0 && stop_feasible_) {
+      const double g = stop_s_ - (s + wheelbase_ * 0.5 + ego_length_ * 0.5);
+      if (g > -1.0 && g < gap) {
+        gap = dm::max(0.05, g);
+        lead_v = 0.0;
+        has = true;
+      }
+    }
     idm.v0 = dm::max(0.1, p.speed_frac * vlim_at(s + v * 1.5));
     double acc = idm_accel(idm, v, gap, has ? v - lead_v : 0.0, has);
     // Respect the vehicle's jerk limit so the plan is trackable.
@@ -383,6 +403,11 @@ void PdmPlanner::plan(const sdk::Observation& obs_now, sdk::Trajectory& out) {
   out.status = 0;
   build_path(obs);
   forecast_agents(obs);
+  stop_feasible_ = false;
+  if (stop_s_ >= 0.0) {
+    const double gap0 = stop_s_ - (path_s0_ + wheelbase_ * 0.5 + ego_length_ * 0.5);
+    stop_feasible_ = gap0 > 0.0 && obs.ego.v * obs.ego.v / (2.0 * gap0) <= 6.0;
+  }
 
   // Proposal grid.
   static const double kSpeedFracs[8] = {1.0, 0.8, 0.6, 0.4, 0.2, 0.9, 0.7, 0.5};

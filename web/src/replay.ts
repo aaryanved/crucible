@@ -77,6 +77,8 @@ export class SideModel {
   centerlines = new Path2D();
   expert = new Path2D();
   frameIndex: Map<number, number>[] = [];
+  // Stop bar across each signalled lane's start: centre, unit normal, half width.
+  signals: { x: number; y: number; nx: number; ny: number; hw: number; s: string }[] = [];
   firstCollisionTick: number;
   agentType = new Map<number, { type: number; length: number; width: number }>();
 
@@ -92,6 +94,14 @@ export class SideModel {
       this.centerlines.addPath(p);
     }
     r.meta.expert.forEach(([x, y], i) => (i ? this.expert.lineTo(x, y) : this.expert.moveTo(x, y)));
+    const lanes = new Map(r.meta.lanes.map((l) => [l.id, l]));
+    for (const sg of r.meta.signals ?? []) {
+      const l = lanes.get(sg.lane);
+      if (!l || l.pts.length < 2) continue;
+      const [x0, y0] = l.pts[0], [x1, y1] = l.pts[1];
+      const len = Math.hypot(x1 - x0, y1 - y0) || 1;
+      this.signals.push({ x: x0, y: y0, nx: -(y1 - y0) / len, ny: (x1 - x0) / len, hw: l.width / 2, s: sg.s });
+    }
     this.frameIndex = r.frames.map((f) => new Map(f.id.map((id, i) => [id, i])));
     for (const a of r.meta.agents) this.agentType.set(a.id, a);
     const fc = r.footer?.metrics?.first_collision_s ?? -1;
@@ -215,6 +225,25 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, dpr: n
   ctx.strokeStyle = pal.rule;
   ctx.stroke(m.centerlines);
   ctx.setLineDash([]);
+
+  // Traffic signals: a stop bar across each signalled lane's start. Bars
+  // for lanes sharing a stop line overlap; red is drawn last so it wins.
+  const k = Math.floor(tick / 10);
+  for (const want of ["1", "2", "3"]) {
+    for (const sg of m.signals) {
+      const st = sg.s[Math.min(sg.s.length - 1, k)];
+      if (st !== want) continue;
+      ctx.beginPath();
+      ctx.moveTo(sg.x + sg.nx * sg.hw, sg.y + sg.ny * sg.hw);
+      ctx.lineTo(sg.x - sg.nx * sg.hw, sg.y - sg.ny * sg.hw);
+      ctx.lineWidth = 0.5;
+      ctx.lineCap = "butt";
+      ctx.strokeStyle = st === "3" ? pal.stop : st === "2" ? pal.warn : pal.go;
+      ctx.globalAlpha = st === "1" ? 0.55 : 0.95;
+      ctx.stroke();
+      ctx.globalAlpha = 1;
+    }
+  }
 
   // Expert (human) path.
   ctx.lineWidth = 1.2;

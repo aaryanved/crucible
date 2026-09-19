@@ -29,6 +29,7 @@ METRICS: list[MetricDef] = [
     MetricDef("ttc_violation", lambda m: float(m["min_ttc_s"] < 1.5), True, 3.0, 1.0),
     MetricDef("min_ttc_s", lambda m: m["min_ttc_s"], False, 1.0, 4.0),
     MetricDef("drivable_violation", lambda m: m["drivable_violation_fraction"], True, 5.0, 0.2),
+    MetricDef("red_light_violation", lambda m: float(m.get("red_light_violations", 0) > 0), True, 5.0, 1.0),
     MetricDef("progress_ratio", lambda m: m["progress_ratio"], False, 2.0, 0.2),
     MetricDef("comfort_violation", lambda m: m["comfort_violation_fraction"], True, 1.0, 0.1),
     MetricDef("speeding", lambda m: m["speeding_fraction"], True, 1.0, 0.1),
@@ -129,6 +130,7 @@ def compare(rows_a: dict[str, dict], rows_b: dict[str, dict], resamples: int = 1
 
 def pick(m: dict) -> dict:
     keys = ["collisions", "at_fault_collisions", "min_ttc_s", "progress_ratio", "drivable_violation_fraction",
+            "red_light_violations",
             "comfort_violation_fraction", "speeding_fraction", "deadline_miss_rate", "stale_decision_fraction",
             "max_abs_jerk"]
     return {k: m.get(k) for k in keys}

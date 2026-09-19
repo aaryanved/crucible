@@ -58,6 +58,15 @@ struct EgoState {
   steer: double;
 }
 
+enum SignalState : ubyte { Unknown = 0, Green = 1, Yellow = 2, Red = 3 }
+
+// Traffic signal controlling entry into one lane (in nuPlan, a lane
+// connector through an intersection). The stop line is the lane's start.
+table Signal {
+  lane: int32;
+  states: [SignalState];     // one per logged sample (log_dt_us spacing)
+}
+
 table Scenario {
   id: string (required);
   category: string;
@@ -72,6 +81,7 @@ table Scenario {
   ego_log: [EgoState];       // the human reference drive
   ego_route: [int32];        // lane ids the ego is expected to follow
   agents: [Agent];
+  signals: [Signal];         // appended: packs without it have no signals
 }
 
 root_type Scenario;

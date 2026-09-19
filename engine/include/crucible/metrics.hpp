@@ -25,6 +25,7 @@ struct Metrics {
   double ttc_violation_fraction = 0.0;  // evaluated ticks with TTC < 1.5 s
   std::array<int32_t, kTtcBins> ttc_hist{};
   double drivable_violation_fraction = 0.0;
+  int32_t red_light_violations = 0;   // entries into a lane while its signal is red
   // Progress
   double ego_progress_m = 0.0;
   double expert_progress_m = 0.0;
@@ -71,6 +72,7 @@ class MetricsAccumulator {
   int32_t expert_hint_ = 0;
   double start_s_ = 0.0, last_s_ = 0.0;
   bool have_prev_ = false;
+  int32_t prev_front_lane_ = -1;
 
   double expert_arclength(double x, double y);
   double compute_ttc(const EgoState& ego, const AgentSim& agents) const;

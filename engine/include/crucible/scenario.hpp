@@ -19,6 +19,11 @@ struct AgentTrack {
   std::vector<AgentState> states;  // at Scenario::log_dt_us spacing
 };
 
+struct SignalTrack {
+  int32_t lane = -1;
+  std::vector<uint8_t> states;  // sdk::SignalStateCode per logged sample
+};
+
 struct Scenario {
   std::string id, category, source;
   uint64_t seed = 0;
@@ -29,7 +34,11 @@ struct Scenario {
   std::vector<EgoState> ego_log;
   std::vector<int32_t> route;
   std::vector<AgentTrack> agents;  // sorted by id
+  std::vector<SignalTrack> signals;  // sorted by lane id
   std::string pack_path;
+
+  // Signal state of `lane` at time t (0 = unknown / unsignalled).
+  uint8_t signal_state(int32_t lane, int64_t t_us) const;
 };
 
 // Loads and verifies a scenario pack. Throws std::runtime_error on a

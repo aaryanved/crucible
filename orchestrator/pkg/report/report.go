@@ -22,6 +22,7 @@ type Aggregate struct {
 	TTCViolationRate     float64 `json:"ttc_violation_rate"`
 	MeanMinTTC           float64 `json:"mean_min_ttc_s"`
 	DrivableViolRate     float64 `json:"drivable_violation_rate"`
+	RedLightRate         float64 `json:"red_light_violation_rate"`
 	MeanProgress         float64 `json:"mean_progress_ratio"`
 	MeanComfortViol      float64 `json:"mean_comfort_violation"`
 	MeanSpeeding         float64 `json:"mean_speeding_fraction"`
@@ -56,6 +57,9 @@ func Summarize(rows []Row) Aggregate {
 		if m.DrivableViolationFraction > 0 {
 			a.DrivableViolRate++
 		}
+		if m.RedLightViolations > 0 {
+			a.RedLightRate++
+		}
 		a.MeanMinTTC += m.MinTTCS
 		a.MeanProgress += m.ProgressRatio
 		a.MeanComfortViol += m.ComfortViolationFraction
@@ -69,6 +73,7 @@ func Summarize(rows []Row) Aggregate {
 		a.AtFaultRate /= n
 		a.TTCViolationRate /= n
 		a.DrivableViolRate /= n
+		a.RedLightRate /= n
 		a.MeanMinTTC /= n
 		a.MeanProgress /= n
 		a.MeanComfortViol /= n

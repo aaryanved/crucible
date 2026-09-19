@@ -104,7 +104,7 @@ void MetricsAccumulator::observe(int64_t k, const EgoState& ego, const AgentSim&
     dm::sincos(ego.heading, sh, ch);
     const double rel_fwd = (ab.cx - eb.cx) * ch + (ab.cy - eb.cy) * sh;
     const double rel_lat = -(ab.cx - eb.cx) * sh + (ab.cy - eb.cy) * ch;
-    const bool ego_stopped = ego.v < 0.1;
+    const bool ego_stopped = ego.v < 0.5;  // walking pace or slower: not the striking party
     const bool rear_hit = rel_fwd < -0.25 * sc_.ego_length;
     // Lateral approach rates towards each other in the ego frame.
     const double ego_lat_v = ego.v * dm::sin(ego.steer) * (rel_lat > 0.0 ? 1.0 : -1.0);
@@ -123,6 +123,21 @@ void MetricsAccumulator::observe(int64_t k, const EgoState& ego, const AgentSim&
   bool on_road = true;
   for (int i = 0; i < 4 && on_road; ++i) on_road = sc_.map.drivable(xs[i], ys[i]);
   if (!on_road) ++offroad_ticks_;
+
+  // Red lights: the front bumper enters a signalled lane at its start while
+  // the signal is red.
+  if (!sc_.signals.empty()) {
+    double sh, ch;
+    dm::sincos(ego.heading, sh, ch);
+    const double fx = eb.cx + ch * sc_.ego_length * 0.5, fy = eb.cy + sh * sc_.ego_length * 0.5;
+    const Frenet f = sc_.map.nearest(fx, fy, ego.heading, true);
+    const Lane* l = sc_.map.lane(f.lane);
+    const int32_t lane = l && f.s >= 0.0 && f.s <= l->length && dm::abs(f.d) <= l->width * 0.5 ? f.lane : -1;
+    if (lane >= 0 && lane != prev_front_lane_ && f.s < 3.0 &&
+        sc_.signal_state(lane, static_cast<int64_t>(k) * kTickUs) == sdk::kSignalRed)
+      m_.red_light_violations++;
+    prev_front_lane_ = lane;
+  }
 
   // Time to collision, evaluated at 10 Hz.
   if (k % kTtcEveryTicks == 0) {
@@ -194,13 +209,14 @@ std::string Metrics::to_json() const {
   int n = std::snprintf(
       buf, sizeof buf,
       "{\"collisions\":%d,\"at_fault_collisions\":%d,\"first_collision_s\":%.3f,\"min_ttc_s\":%.3f,"
-      "\"ttc_violation_fraction\":%.6f,\"drivable_violation_fraction\":%.6f,\"ego_progress_m\":%.4f,"
+      "\"ttc_violation_fraction\":%.6f,\"drivable_violation_fraction\":%.6f,\"red_light_violations\":%d,"
+      "\"ego_progress_m\":%.4f,"
       "\"expert_progress_m\":%.4f,\"progress_ratio\":%.6f,\"max_abs_jerk\":%.4f,\"max_abs_lat_accel\":%.4f,"
       "\"max_abs_yaw_rate\":%.4f,\"comfort_violation_fraction\":%.6f,\"speeding_fraction\":%.6f,"
       "\"max_overspeed\":%.4f,\"plan_cycles\":%d,\"deadline_misses\":%d,\"deadline_miss_rate\":%.6f,"
       "\"stale_decision_fraction\":%.6f,\"sim_seconds\":%.2f,\"ttc_hist\":[",
       collisions, at_fault_collisions, first_collision_s, min_ttc_s, ttc_violation_fraction,
-      drivable_violation_fraction, ego_progress_m, expert_progress_m, progress_ratio, max_abs_jerk,
+      drivable_violation_fraction, red_light_violations, ego_progress_m, expert_progress_m, progress_ratio, max_abs_jerk,
       max_abs_lat_accel, max_abs_yaw_rate, comfort_violation_fraction, speeding_fraction, max_overspeed, plan_cycles,
       deadline_misses, deadline_miss_rate, stale_decision_fraction, sim_seconds);
   std::string s(buf, static_cast<size_t>(n));

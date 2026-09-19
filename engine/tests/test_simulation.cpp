@@ -182,3 +182,25 @@ TEST(Perturbation, LatencyLongerThanPeriodStillAppliesPlans) {
   EXPECT_GT(r.metrics.ego_progress_m, 20.0);
   EXPECT_EQ(r.metrics.deadline_misses, 0);
 }
+
+// Traffic signals: a planner that ignores them runs reds that the metric
+// catches; PDM with signals in its observation stops for every one.
+TEST(Signals, PdmStopsAtRedAndMetricCatchesViolations) {
+  planners::InProcessEndpoint blind("pdm:signals=0"), aware("pdm");
+  SimConfig cfg;
+  int blind_runs = 0, aware_runs = 0;
+  for (uint64_t seed = 1; seed <= 30; ++seed) {
+    std::string id;
+    auto bytes = synth::generate("signal_stop", seed, &id);
+    const std::string path = ::testing::TempDir() + id + ".crsc";
+    write_file(path, bytes);
+    const Scenario sc = load_scenario(path);
+    ASSERT_EQ(sc.signals.size(), 1u);
+    blind_runs += simulate(sc, blind, cfg).metrics.red_light_violations > 0;
+    const RunResult r = simulate(sc, aware, cfg);
+    aware_runs += r.metrics.red_light_violations > 0;
+    EXPECT_EQ(r.metrics.at_fault_collisions, 0) << id;
+  }
+  EXPECT_GT(blind_runs, 3);
+  EXPECT_EQ(aware_runs, 0);
+}

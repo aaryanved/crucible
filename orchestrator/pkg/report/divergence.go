@@ -24,6 +24,7 @@ func Divergence(a, b engine.Metrics) float64 {
 		{b2f(a.MinTTCS < 1.5), b2f(b.MinTTCS < 1.5), 3, 1, true},
 		{a.MinTTCS, b.MinTTCS, 1, 4, false},
 		{a.DrivableViolationFraction, b.DrivableViolationFraction, 5, 0.2, true},
+		{b2f(a.RedLightViolations > 0), b2f(b.RedLightViolations > 0), 5, 1, true},
 		{a.ProgressRatio, b.ProgressRatio, 2, 0.2, false},
 		{a.ComfortViolationFraction, b.ComfortViolationFraction, 1, 0.1, true},
 		{a.SpeedingFraction, b.SpeedingFraction, 1, 0.1, true},

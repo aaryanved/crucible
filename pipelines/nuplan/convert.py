@@ -14,6 +14,8 @@ windows share 5 s). A window is kept if the ego moves at least
 * map: lanes and lane connectors (baseline paths) within 150 m of the ego
   path, projected from WGS84 to UTM 11N and shifted to a local origin;
   neighbours from lane-group ordering, successors from connector topology;
+* signals: traffic-light status per lane connector (green/yellow/red),
+  one state per sample, carrying the last report forward;
 * category: the most frequent non-trivial scenario tag in the window.
 
 Pack bytes are written with the FlatBuffers Python runtime using code
@@ -36,7 +38,7 @@ from pyproj import Transformer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "fbgen"))
-from crucible.fb import Agent, EgoState, Lane, Map, Scenario, Vec2  # noqa: E402
+from crucible.fb import Agent, EgoState, Lane, Map, Scenario, Signal, Vec2  # noqa: E402
 from crucible.fb import AgentState as FbAgentState  # noqa: E402
 
 WINDOW = 151            # samples, 15 s at 10 Hz
@@ -139,6 +141,33 @@ def window_boxes(con, tokens):
     return by_frame
 
 
+SIGNAL = {"green": 1, "yellow": 2, "red": 3}
+
+
+def window_signals(con, tokens, id_of) -> list[tuple[int, list[int]]]:
+    """Per signalled lane connector in the crop, one state per sample.
+    nuPlan reports statuses per lidar frame; a missing report carries the
+    last known state forward (unknown before the first report)."""
+    q = ",".join("?" * len(tokens))
+    index = {t: i for i, t in enumerate(tokens)}
+    seen: dict[int, list[int]] = {}
+    for tok, conn, status in con.execute(
+            f"select lidar_pc_token, lane_connector_id, status from traffic_light_status where lidar_pc_token in ({q})",
+            tokens):
+        lid = id_of.get(("conn", int(conn)))
+        if lid is None or status not in SIGNAL:
+            continue
+        seen.setdefault(lid, [0] * len(tokens))[index[tok]] = SIGNAL[status]
+    out = []
+    for lid in sorted(seen):
+        st, last = seen[lid], 0
+        for i, v in enumerate(st):
+            last = v or last
+            st[i] = last
+        out.append((lid, st))
+    return out
+
+
 def window_category(con, tokens) -> str:
     q = ",".join("?" * len(tokens))
     counts = collections.Counter(t for (t,) in con.execute(
@@ -176,7 +205,7 @@ def lane_neighbours(nmap: NuplanMap, keys, id_of):
     return left, right
 
 
-def build_pack(sid, category, seed, ego, agents, lanes) -> bytes:
+def build_pack(sid, category, seed, ego, agents, lanes, signals=()) -> bytes:
     b = flatbuffers.Builder(1 << 16)
 
     lane_offsets = []
@@ -225,6 +254,21 @@ def build_pack(sid, category, seed, ego, agents, lanes) -> bytes:
         b.PrependUOffsetTRelative(o)
     agents_vec = b.EndVector()
 
+    sig_offsets = []
+    for lid, states in signals:
+        Signal.StartStatesVector(b, len(states))
+        for v in reversed(states):
+            b.PrependUint8(v)
+        sv = b.EndVector()
+        Signal.Start(b)
+        Signal.AddLane(b, lid)
+        Signal.AddStates(b, sv)
+        sig_offsets.append(Signal.End(b))
+    Scenario.StartSignalsVector(b, len(sig_offsets))
+    for o in reversed(sig_offsets):
+        b.PrependUOffsetTRelative(o)
+    signals_vec = b.EndVector()
+
     Scenario.StartEgoLogVector(b, len(ego["states"]))
     for st in reversed(ego["states"]):
         EgoState.CreateEgoState(b, *st)
@@ -249,6 +293,7 @@ def build_pack(sid, category, seed, ego, agents, lanes) -> bytes:
     Scenario.AddEgoLog(b, ego_vec)
     Scenario.AddEgoRoute(b, route_vec)
     Scenario.AddAgents(b, agents_vec)
+    Scenario.AddSignals(b, signals_vec)
     root = Scenario.End(b)
     b.Finish(root, file_identifier=b"CRSC")
     return bytes(b.Output())
@@ -326,8 +371,9 @@ def convert_window(nmap, con, tracks, frames, log_name, start, seed):
             route.append(best)
 
     category = window_category(con, tokens)
+    signals = window_signals(con, tokens, id_of)
     sid = f"nup-{log_name[:19].replace('.', '')}-{start:05d}"
-    return sid, category, build_pack(sid, category, seed, {"states": ego_states, "route": route}, agents, lanes)
+    return sid, category, build_pack(sid, category, seed, {"states": ego_states, "route": route}, agents, lanes, signals)
 
 
 def log_skip(db: str, location: str) -> None:
