@@ -15,9 +15,13 @@ Experiment 4: for each effect, detection power of the full report procedure
 "regressed" on collision) on suites resampled from the population, at
 n = 25..800; plus the McNemar prediction at alpha/10.
 
-Experiment 5: SPRT on 500 random evaluation orders of the population:
-decision rates and scenarios consumed, against the fixed suite size needed
-for 80% power.
+Experiment 5: the SPRT on 500 independent scenario streams per variant,
+each drawn with replacement from the population (the population stands in
+for the scenario distribution). For the null the A/B labels are also
+swapped at random per scenario: under "no regression" the labels are
+exchangeable, which makes the stream a true null regardless of which way
+this particular finite sample happens to lean. Reported: decision rates and
+scenarios consumed, against the fixed suite size that reaches 80% power.
 """
 
 from __future__ import annotations
@@ -43,7 +47,7 @@ VARIANTS = {
     "medium": ("pdm:affect=0.2,stale_ms=1500", []),
     "strong": ("pdm:affect=0.3,stale_ms=1500", []),
 }
-SIZES = [25, 50, 100, 200, 400, 800]
+SIZES = [25, 50, 100, 200, 300, 400, 500, 600, 800]
 
 
 def run(suite: str, spec: str, extra: list[str]) -> dict[str, dict]:
@@ -89,9 +93,14 @@ def main() -> None:
             signs_all.append(1 if s >= SPRT_MIN_SCORE else -1 if s <= -SPRT_MIN_SCORE else 0)
         decisions, used = {"regression": 0, "no_regression": 0, "undecided": 0}, []
         for r in range(500):
-            order = list(range(len(ids)))
-            random.Random(r).shuffle(order)
-            res = sprt_discordant([signs_all[k] for k in order])
+            rnd = random.Random(r)
+            stream = []
+            for _ in range(2000):
+                sgn = signs_all[rnd.randrange(len(ids))]
+                if name == "null" and rnd.random() < 0.5:
+                    sgn = -sgn  # exchangeable labels under H0
+                stream.append(sgn)
+            res = sprt_discordant(stream)
             decisions[res.decision] += 1
             used.append(res.n_used)
         out["effects"][name] = {

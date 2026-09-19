@@ -18,6 +18,7 @@ patterns of the ego state, every agent state and the control mode at every
 | container iteration order | sorted vectors keyed by id; no unordered containers in the simulation; ties broken by id |
 | agent update order | Jacobi updates: every agent reads the start-of-tick world |
 | threads | one scenario per thread; no shared mutable state between scenarios |
+| argument evaluation order | C++ leaves it unspecified, and GCC on x86-64 evaluates right to left where Clang and GCC on arm64 go left to right. Any call whose arguments have side effects on shared state (two RNG draws, two FlatBuffers builder calls) is split into sequenced statements. This was a real bug: the synthetic generator produced different packs on x86-64 until fixed; found by comparing an emulated x86-64 build against arm64 |
 | scenario packs | content-addressed; the synthetic generator uses dmath, so packs are byte-identical across platforms (golden hashes in `test_simulation.cpp`) |
 | uninitialised memory | arena allocation value-initialises; `-Wall -Wextra` clean |
 

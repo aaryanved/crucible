@@ -356,7 +356,11 @@ void gen_follow_lead(World& w, Rng& rng, bool brake) {
   w.veh.push_back(make_ego(rng, 1, 40.0, v, limit * 0.95));
   int32_t id = 1;
   const double lead_gap = rng.uniform(18.0, 40.0);
-  Veh lead = make_vehicle(rng, id++, 1, 40.0 + lead_gap, v * rng.uniform(0.85, 1.05), v * rng.uniform(0.9, 1.1));
+  // Every draw is its own statement: argument evaluation order is
+  // unspecified and differs between compilers/targets.
+  const double lead_v = v * rng.uniform(0.85, 1.05);
+  const double lead_v0 = v * rng.uniform(0.9, 1.1);
+  Veh lead = make_vehicle(rng, id++, 1, 40.0 + lead_gap, lead_v, lead_v0);
   if (brake) {
     lead.brake_at = rng.uniform(3.0, 8.0);
     lead.brake_decel = rng.uniform(3.0, 7.0);
@@ -375,7 +379,10 @@ void gen_cut_in(World& w, Rng& rng) {
   w.veh.push_back(make_ego(rng, 1, 40.0, v, limit * 0.95));
   int32_t id = 1;
   const int32_t from = rng.uniform(0.0, 1.0) < 0.5 ? 0 : 2;
-  Veh c = make_vehicle(rng, id++, from, 40.0 + rng.uniform(4.0, 16.0), v * rng.uniform(0.8, 1.0), v * rng.uniform(0.8, 1.05));
+  const double c_s = 40.0 + rng.uniform(4.0, 16.0);
+  const double c_v = v * rng.uniform(0.8, 1.0);
+  const double c_v0 = v * rng.uniform(0.8, 1.05);
+  Veh c = make_vehicle(rng, id++, from, c_s, c_v, c_v0);
   c.lc_at = rng.uniform(1.5, 6.0);
   c.lc_target = 1;
   c.lc_dur = rng.uniform(1.8, 3.2);
@@ -456,7 +463,9 @@ void gen_merge(World& w, Rng& rng) {
   int32_t id = 1;
   const int n = rng.uniform_int(1, 3);
   for (int i = 0; i < n; ++i) {
-    Veh m = make_vehicle(rng, id++, 2, 40.0 + rng.uniform(-10.0, 40.0) + 18.0 * i, v * rng.uniform(0.7, 1.0), v);
+    const double m_s = 40.0 + rng.uniform(-10.0, 40.0) + 18.0 * i;
+    const double m_v = v * rng.uniform(0.7, 1.0);
+    Veh m = make_vehicle(rng, id++, 2, m_s, m_v, v);
     m.lc_target = 0;
     m.lc_trigger_s = aux_len - rng.uniform(50.0, 90.0);
     m.lc_dur = rng.uniform(2.0, 3.5);
@@ -584,15 +593,20 @@ std::vector<uint8_t> generate(const std::string& category, uint64_t seed, std::s
   std::snprintf(idbuf, sizeof idbuf, "syn-%s-%06llu", category.c_str(), static_cast<unsigned long long>(seed));
   if (id_out) *id_out = idbuf;
 
+  // Nested builder calls each get their own statement: they append to the
+  // buffer as they run, and argument evaluation order is unspecified (GCC
+  // on x86-64 goes right to left), which would change the byte layout.
   flatbuffers::FlatBufferBuilder fbb(64 * 1024);
   std::vector<flatbuffers::Offset<fb::Lane>> lanes;
   for (const LaneSpec& s : w.specs) {
     std::vector<fb::Vec2> pts;
     for (auto& p : s.pts) pts.emplace_back(p.x, p.y);
-    lanes.push_back(fb::CreateLane(fbb, s.id, fbb.CreateVectorOfStructs(pts), s.width, s.limit, s.left, s.right,
-                                   fbb.CreateVector(s.succ)));
+    const auto centerline = fbb.CreateVectorOfStructs(pts);
+    const auto succ = fbb.CreateVector(s.succ);
+    lanes.push_back(fb::CreateLane(fbb, s.id, centerline, s.width, s.limit, s.left, s.right, succ));
   }
-  auto map = fb::CreateMap(fbb, fbb.CreateVector(lanes));
+  const auto lanes_vec = fbb.CreateVector(lanes);
+  auto map = fb::CreateMap(fbb, lanes_vec);
   const Veh& ego = w.veh[0];
   std::vector<fb::EgoState> elog;
   for (auto& e : ego.elog) elog.emplace_back(e.x, e.y, e.heading, e.v, e.a, e.steer);
@@ -601,18 +615,24 @@ std::vector<uint8_t> generate(const std::string& category, uint64_t seed, std::s
     const Veh& v = w.veh[i];
     std::vector<fb::AgentState> st;
     for (auto& s : v.log) st.emplace_back(s.x, s.y, s.heading, s.vx, s.vy, s.valid);
+    const auto states = fbb.CreateVectorOfStructs(st);
     agents.push_back(fb::CreateAgent(fbb, v.id, v.parked ? fb::AgentType_Static : fb::AgentType_Vehicle, v.length,
-                                     v.width, fbb.CreateVectorOfStructs(st), !v.parked));
+                                     v.width, states, !v.parked));
   }
   for (const Ped& p : w.peds) {
     std::vector<fb::AgentState> st;
     for (auto& s : p.log) st.emplace_back(s.x, s.y, s.heading, s.vx, s.vy, s.valid);
-    agents.push_back(fb::CreateAgent(fbb, p.id, fb::AgentType_Pedestrian, 0.6, 0.6, fbb.CreateVectorOfStructs(st),
-                                     false));
+    const auto states = fbb.CreateVectorOfStructs(st);
+    agents.push_back(fb::CreateAgent(fbb, p.id, fb::AgentType_Pedestrian, 0.6, 0.6, states, false));
   }
-  auto sc = fb::CreateScenario(fbb, fbb.CreateString(idbuf), fbb.CreateString(category), fbb.CreateString("synthetic"),
-                               seed, kLogDtUs, static_cast<int64_t>(w.duration * 1e6), map, 4.8, 2.0, 2.9,
-                               fbb.CreateVectorOfStructs(elog), fbb.CreateVector(ego.route), fbb.CreateVector(agents));
+  const auto id_s = fbb.CreateString(idbuf);
+  const auto cat_s = fbb.CreateString(category);
+  const auto src_s = fbb.CreateString("synthetic");
+  const auto elog_v = fbb.CreateVectorOfStructs(elog);
+  const auto route_v = fbb.CreateVector(ego.route);
+  const auto agents_v = fbb.CreateVector(agents);
+  auto sc = fb::CreateScenario(fbb, id_s, cat_s, src_s, seed, kLogDtUs, static_cast<int64_t>(w.duration * 1e6), map,
+                               4.8, 2.0, 2.9, elog_v, route_v, agents_v);
   fb::FinishScenarioBuffer(fbb, sc);
   return {fbb.GetBufferPointer(), fbb.GetBufferPointer() + fbb.GetSize()};
 }

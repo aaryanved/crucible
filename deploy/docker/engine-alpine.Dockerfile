@@ -6,9 +6,10 @@ COPY CMakeLists.txt ./
 COPY engine engine
 COPY planners planners
 COPY pipelines/synthetic pipelines/synthetic
+ARG RUN_TESTS=1
 RUN cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release -DCRUCIBLE_WITH_ONNX=OFF \
     && cmake --build build \
-    && ctest --test-dir build --output-on-failure -E Pdm200
+    && if [ "$RUN_TESTS" = 1 ]; then ctest --test-dir build --output-on-failure -E Pdm200; fi
 
 FROM alpine:3.20
 RUN apk add --no-cache zstd-libs libstdc++

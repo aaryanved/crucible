@@ -1,0 +1,119 @@
+{
+ "host": "Darwin arm64 Apple M4 (10 cores)",
+ "suite": "synthetic-1000",
+ "n_population": 1000,
+ "effects": {
+  "null": {
+   "planner_b": "pdm --seed 1",
+   "collision_rate_a": 0.06,
+   "collision_rate_b": 0.063,
+   "p10": 0.008,
+   "p01": 0.005,
+   "effect": 0.003,
+   "n_predicted": 19227,
+   "power_curve": {
+    "25": 0.0,
+    "50": 0.0,
+    "100": 0.0,
+    "200": 0.0,
+    "400": 0.006666666666666667,
+    "800": 0.02666666666666667
+   },
+   "n_for_80pct_power": null,
+   "sprt": {
+    "decisions": {
+     "regression": 0.218,
+     "no_regression": 0.692,
+     "undecided": 0.09
+    },
+    "mean_n": 368.638,
+    "median_n": 282.5,
+    "p90_n": 923.9000000000002
+   }
+  },
+  "weak": {
+   "planner_b": "pdm:affect=0.1,stale_ms=1500",
+   "collision_rate_a": 0.06,
+   "collision_rate_b": 0.07,
+   "p10": 0.011,
+   "p01": 0.001,
+   "effect": 0.009999999999999998,
+   "n_predicted": 1595,
+   "power_curve": {
+    "25": 0.0,
+    "50": 0.0,
+    "100": 0.0,
+    "200": 0.02,
+    "400": 0.17333333333333334,
+    "800": 0.6133333333333333
+   },
+   "n_for_80pct_power": null,
+   "sprt": {
+    "decisions": {
+     "regression": 0.964,
+     "no_regression": 0.036,
+     "undecided": 0.0
+    },
+    "mean_n": 279.846,
+    "median_n": 261.0,
+    "p90_n": 472.1
+   }
+  },
+  "medium": {
+   "planner_b": "pdm:affect=0.2,stale_ms=1500",
+   "collision_rate_a": 0.06,
+   "collision_rate_b": 0.076,
+   "p10": 0.017,
+   "p01": 0.001,
+   "effect": 0.016,
+   "n_predicted": 933,
+   "power_curve": {
+    "25": 0.0,
+    "50": 0.0,
+    "100": 0.006666666666666667,
+    "200": 0.08,
+    "400": 0.4533333333333333,
+    "800": 0.8933333333333333
+   },
+   "n_for_80pct_power": 800,
+   "sprt": {
+    "decisions": {
+     "regression": 0.974,
+     "no_regression": 0.026,
+     "undecided": 0.0
+    },
+    "mean_n": 150.874,
+    "median_n": 137.0,
+    "p90_n": 252.20000000000005
+   }
+  },
+  "strong": {
+   "planner_b": "pdm:affect=0.3,stale_ms=1500",
+   "collision_rate_a": 0.06,
+   "collision_rate_b": 0.085,
+   "p10": 0.027,
+   "p01": 0.002,
+   "effect": 0.025,
+   "n_predicted": 615,
+   "power_curve": {
+    "25": 0.0,
+    "50": 0.0,
+    "100": 0.06666666666666667,
+    "200": 0.25333333333333335,
+    "400": 0.7266666666666667,
+    "800": 0.9933333333333333
+   },
+   "n_for_80pct_power": 800,
+   "sprt": {
+    "decisions": {
+     "regression": 0.986,
+     "no_regression": 0.014,
+     "undecided": 0.0
+    },
+    "mean_n": 96.892,
+    "median_n": 90.5,
+    "p90_n": 154.10000000000002
+   }
+  }
+ }
+}
