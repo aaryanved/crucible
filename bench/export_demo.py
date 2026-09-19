@@ -3,8 +3,10 @@
     python bench/export_demo.py --suite nuplan-200 --a pdm --b SPEC --title "..." [--top 24]
 
 Everything is produced by running the system: both planners over the suite
-(crucible-sim), the paired statistics (crucible_agg), and full traces for the
-most divergent scenarios on both sides, decoded to replay JSON.
+(crucible-sim, natively or in the Linux engine image with --docker when CPU
+quotas are involved), with every trace recorded in the same run as the
+metrics; the paired statistics (crucible_agg); and the traces of the most
+divergent scenarios on both sides, decoded to replay JSON.
 """
 
 from __future__ import annotations
@@ -20,7 +22,7 @@ import sys
 import tempfile
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import ROOT, SIM, SUITES, log  # noqa: E402
+from lib import IMAGE, ROOT, SIM, SUITES, log  # noqa: E402
 
 sys.path.insert(0, os.path.join(ROOT, "aggregator"))
 from crucible_agg.compare import compare  # noqa: E402
@@ -29,9 +31,18 @@ CRUCIBLE = os.path.join(ROOT, "bin", "crucible")
 OUT = os.path.join(ROOT, "web", "public", "data")
 
 
-def run(suite: str, spec: str, extra: list[str]) -> dict[str, dict]:
-    p = subprocess.run([SIM, "run", "--suite-dir", suite, "--planner", spec, "--json", "--threads",
-                        str(os.cpu_count() or 4), *extra], check=True, capture_output=True, text=True)
+def run(suite: str, spec: str, extra: list[str], trace_dir: str, docker: bool) -> dict[str, dict]:
+    """Run the suite once, recording every trace in the same run as the
+    metrics, so the replay and the statistics cannot disagree."""
+    os.makedirs(trace_dir, exist_ok=True)
+    if docker:
+        # cgroup CPU quotas need the Linux engine image.
+        cmd = ["docker", "run", "--rm", "--privileged", "--cgroupns=private", "-v", f"{suite}:/suite:ro",
+               "-v", f"{trace_dir}:/traces", IMAGE, "run", "--suite-dir", "/suite", "--trace-dir", "/traces",
+               "--threads", "8"]
+    else:
+        cmd = [SIM, "run", "--suite-dir", suite, "--trace-dir", trace_dir, "--threads", str(os.cpu_count() or 4)]
+    p = subprocess.run([*cmd, "--planner", spec, "--json", *extra], check=True, capture_output=True, text=True)
     rows = [json.loads(l) for l in p.stdout.splitlines() if l.startswith("{")]
     return {r["scenario_id"]: {"metrics": r["metrics"], "category": "", "fault": r["fault"],
                                "fingerprint": r["fingerprint"], "latency_ticks": r["latency_ticks"]} for r in rows}
@@ -53,14 +64,16 @@ def main() -> None:
     ap.add_argument("--run-args", default="", help="extra crucible-sim run args for both sides")
     ap.add_argument("--top", type=int, default=24)
     ap.add_argument("--improved", type=int, default=6)
+    ap.add_argument("--docker", action="store_true", help="run in the Linux engine image (needed for CPU quotas)")
     args = ap.parse_args()
 
     suite = os.path.join(SUITES, args.suite)
     extra = args.run_args.split()
+    tmp = tempfile.mkdtemp(dir=os.path.join(ROOT, "data"))  # under $HOME so the container can mount it
     log("running A", args.a)
-    ra = run(suite, args.a, extra)
+    ra = run(suite, args.a, extra, os.path.join(tmp, "a"), args.docker)
     log("running B", args.b)
-    rb = run(suite, args.b, extra)
+    rb = run(suite, args.b, extra, os.path.join(tmp, "b"), args.docker)
     for sid in ra:
         cat = category(os.path.join(suite, sid + ".crsc"))
         ra[sid]["category"] = cat
@@ -73,13 +86,10 @@ def main() -> None:
     os.makedirs(os.path.join(OUT, "traces"))
     worst = [s for s in rep["scenarios"] if s["score"] > 0][: args.top]
     best = [s for s in reversed(rep["scenarios"]) if s["score"] < 0][: args.improved]
-    tmp = tempfile.mkdtemp()
     for s in worst + best:
         sid = s["scenario_id"]
-        for side, spec in (("a", args.a), ("b", args.b)):
-            raw = os.path.join(tmp, f"{side}-{sid}.crtr.zst")
-            subprocess.run([SIM, "run", "--scenario", os.path.join(suite, sid + ".crsc"), "--planner", spec,
-                            "--trace", raw, *extra], check=True, capture_output=True)
+        for side in ("a", "b"):
+            raw = os.path.join(tmp, side, f"{sid}.crtr.zst")
             subprocess.run([CRUCIBLE, "trace-json", raw, os.path.join(OUT, "traces", f"{side}-{sid}.json")], check=True)
             s[f"trace_{side}"] = f"traces/{side}-{sid}.json"
         s["latency_a"] = ra[sid]["latency_ticks"]

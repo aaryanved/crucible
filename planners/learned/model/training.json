@@ -1,0 +1,30 @@
+{
+ "train_samples": 692807,
+ "val_samples": 77593,
+ "features": 228,
+ "epochs": 60,
+ "val_ade_m": 3.1140236854553223,
+ "val_fde_8s_m": 7.564567565917969,
+ "train_seconds": 113.00331497192383,
+ "seed": 7,
+ "data": [
+  "synthetic-train.bin",
+  "nuplan-train.bin",
+  "dagger-synthetic-dagger-1.bin",
+  "dagger-nuplan-train-1.bin",
+  "dagger-synthetic-dagger-2.bin",
+  "dagger-nuplan-train-2.bin",
+  "dagger-synthetic-dagger-3.bin",
+  "dagger-nuplan-train-3.bin",
+  "dagger-synthetic-dagger-4.bin",
+  "dagger-nuplan-train-4.bin"
+ ],
+ "params": 198432,
+ "dagger_betas": [
+  0.5,
+  0.25,
+  0.0,
+  0.0
+ ],
+ "teacher": "pdm"
+}

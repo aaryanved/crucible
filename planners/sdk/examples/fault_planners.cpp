@@ -56,7 +56,12 @@ class FaultPlanner final : public sdk::Planner {
       const long every = static_cast<long>(opt(cfg_, "every", 1));
       if (calls_ % every == 0) {
         if (ms < 0) for (;;) std::this_thread::sleep_for(std::chrono::hours(1));
-        std::this_thread::sleep_for(std::chrono::microseconds(static_cast<long>(ms * 1000)));
+        // Sleep most of the way, then spin: OS sleeps overshoot by ~1 ms,
+        // and deadline tests need the planner's time to be exact.
+        const auto until = std::chrono::steady_clock::now() + std::chrono::microseconds(static_cast<long>(ms * 1000));
+        if (ms > 4) std::this_thread::sleep_for(std::chrono::microseconds(static_cast<long>((ms - 4) * 1000)));
+        while (std::chrono::steady_clock::now() < until) {
+        }
       }
     } else if (kind_ == "hog") {
       const size_t bytes = static_cast<size_t>(opt(cfg_, "mb", 64)) << 20;

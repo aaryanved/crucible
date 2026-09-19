@@ -57,15 +57,20 @@ struct SpscRing {
   bool empty() const { return tail.load(std::memory_order_acquire) == head.load(std::memory_order_acquire); }
   // Wait until an item is available or the deadline (absolute now_ns())
   // passes; deadline < 0 waits forever. Spins for `spin_ns` first.
+  // The last kDeadlineSpinNs before a deadline are spun rather than slept:
+  // kernel timed waits can fire late (timer coalescing adds ~1-2 ms on
+  // macOS), and the deadline decision must be precise.
+  static constexpr int64_t kDeadlineSpinNs = 2'000'000;
   bool wait_nonempty(int64_t deadline, int64_t spin_ns = 20'000) {
     const int64_t spin_until = now_ns() + spin_ns;
     while (empty()) {
       const int64_t now = now_ns();
       if (deadline >= 0 && now >= deadline) return false;
       if (now < spin_until) continue;
+      if (deadline >= 0 && deadline - now <= kDeadlineSpinNs) continue;
       const uint32_t seen = signal.load(std::memory_order_acquire);
       if (!empty()) break;
-      futex_wait(&signal, seen, deadline < 0 ? -1 : deadline - now);
+      futex_wait(&signal, seen, deadline < 0 ? -1 : deadline - now - kDeadlineSpinNs);
     }
     return true;
   }

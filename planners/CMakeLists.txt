@@ -14,7 +14,7 @@ target_link_libraries(crucible_planners PUBLIC crucible_core)
 # that the planner is unavailable.
 if(CRUCIBLE_WITH_ONNX)
   find_path(ORT_INCLUDE_DIR onnxruntime_cxx_api.h
-    HINTS /opt/homebrew/opt/onnxruntime/include/onnxruntime /usr/local/include/onnxruntime /opt/onnxruntime/include)
+    HINTS /opt/homebrew/opt/onnxruntime/include/onnxruntime /usr/local/include/onnxruntime /opt/onnxruntime/include /opt/onnxruntime/include/onnxruntime)
   find_library(ORT_LIBRARY onnxruntime HINTS /opt/homebrew/opt/onnxruntime/lib /usr/local/lib /opt/onnxruntime/lib)
   if(ORT_INCLUDE_DIR AND ORT_LIBRARY)
     target_sources(crucible_planners PRIVATE learned/learned_planner.cpp)

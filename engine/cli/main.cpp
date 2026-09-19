@@ -482,6 +482,45 @@ int cmd_dagger(const Args& a) {
   return 0;
 }
 
+// Deadline enforcement: planners that answer 1 ms before and 1 ms after a
+// budget must be classified on time and late respectively, and a late call
+// must be noticed promptly (overshoot = wake-up time minus the deadline).
+int cmd_deadline_bench(const Args& a) {
+  const int calls = static_cast<int>(a.num("calls", 300));
+  const int64_t budget_ms = a.num("budget-ms", 10);
+  auto obs = std::make_unique<sdk::Observation>();
+  auto traj = std::make_unique<sdk::Trajectory>();
+  std::memset(obs.get(), 0, sizeof(sdk::Observation));
+  sdk::EpisodeContext ctx{};
+  std::string res = "{";
+  for (int side = 0; side < 2; ++side) {
+    const int64_t sleep_ms = budget_ms + (side ? 1 : -1);
+    SandboxLimits lim;
+    lim.hard_kill_ns = 5'000'000'000LL;
+    ProcessEndpoint ep("sleep:ms=" + std::to_string(sleep_ms), lim);
+    ep.reset(ctx);
+    int correct = 0;
+    for (int i = 0; i < calls; ++i) {
+      obs->seq = static_cast<uint64_t>(i + 1);
+      const PlanResult r = ep.plan(*obs, *traj, budget_ms * 1'000'000);
+      correct += side ? r.outcome == PlanOutcome::Late : r.outcome == PlanOutcome::OnTime;
+    }
+    res += std::string(side ? "," : "") + "\"" + (side ? "late" : "on_time") + "_classified\":" +
+           std::to_string(static_cast<double>(correct) / calls);
+    if (side) {
+      auto v = ep.stats().deadline_overshoot_ns;
+      std::sort(v.begin(), v.end());
+      auto pct = [&](double p) { return v.empty() ? 0.0 : static_cast<double>(v[static_cast<size_t>(p * (v.size() - 1))]) / 1e6; };
+      char b[256];
+      std::snprintf(b, sizeof b, ",\"overshoot_ms_p50\":%.3f,\"overshoot_ms_p99\":%.3f,\"overshoot_ms_max\":%.3f", pct(0.5),
+                    pct(0.99), pct(1.0));
+      res += b;
+    }
+  }
+  std::printf("%s,\"budget_ms\":%lld,\"calls\":%d}\n", res.c_str(), static_cast<long long>(budget_ms), calls);
+  return 0;
+}
+
 // Round-trip latency of the shared-memory channel with a trivial planner.
 int cmd_ipc_bench(const Args& a) {
   const int calls = static_cast<int>(a.num("calls", 20000));
@@ -519,6 +558,7 @@ int main(int argc, char** argv) {
     if (a.cmd == "trace-dump") return cmd_trace_dump(a);
     if (a.cmd == "serve") return cmd_serve(a);
     if (a.cmd == "ipc-bench") return cmd_ipc_bench(a);
+    if (a.cmd == "deadline-bench") return cmd_deadline_bench(a);
     if (a.cmd == "features") return cmd_features(a);
     if (a.cmd == "dagger") return cmd_dagger(a);
   } catch (const std::exception& e) {
