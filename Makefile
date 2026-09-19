@@ -2,7 +2,7 @@ BUILD ?= build
 SIM := $(BUILD)/bin/crucible-sim
 PY := .venv/bin/python
 
-.PHONY: all engine go test venv py-schema synthetic-suites nuplan model demo demo-data web bench results
+.PHONY: all engine go test venv py-schema synthetic-suites nuplan nuplan-long model demo demo-data web bench results
 
 all: engine go
 
@@ -34,6 +34,12 @@ nuplan: py-schema
 	$(PY) pipelines/nuplan/fetch.py --out data/nuplan
 	$(PY) pipelines/nuplan/convert.py --db-dir data/nuplan/db \
 	  --map data/nuplan/maps/us-nv-las-vegas-strip.gpkg --out data/suites/nuplan-200 --count 200
+
+# 50 drives of 90 s each from the same logs (the demo's long-drive suite).
+nuplan-long: py-schema
+	$(PY) pipelines/nuplan/convert.py --db-dir data/nuplan/db \
+	  --map data/nuplan/maps/us-nv-las-vegas-strip.gpkg --out data/suites/nuplan-long \
+	  --count 50 --seconds 90 --stride 600 --min-progress 150 --max-agents 250
 
 # Retrain the learned planner from scratch (needs `make nuplan` and the training logs).
 model: engine py-schema

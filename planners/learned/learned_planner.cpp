@@ -57,7 +57,7 @@ class LearnedPlanner final : public sdk::Planner {
   void plan(const sdk::Observation& obs, sdk::Trajectory& out) override {
     out.seq = obs.seq;
     out.status = 0;
-    feat_->features(obs.ego, obs.agents, obs.num_agents, in_);
+    feat_->features(obs.ego, obs.agents, obs.num_agents, obs.signals, obs.num_signals, in_);
     const int64_t in_shape[2] = {1, learned::kFeatures};
     const int64_t out_shape[2] = {1, 2 * learned::kOutPts};
     Ort::Value in = Ort::Value::CreateTensor<float>(mem_, in_, learned::kFeatures, in_shape, 2);

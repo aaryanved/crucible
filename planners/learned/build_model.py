@@ -9,7 +9,9 @@
 3. DAgger: roll the current model out in closed loop, label every visited
    state with the PDM planner's plan (crucible-sim dagger), aggregate,
    retrain. beta (probability of executing the teacher's plan during
-   collection) decays 0.5, 0.25, 0, 0.
+   collection) decays 0.5, 0.25, then 0 for four more rounds. A synthetic
+   signalised-junction suite is included throughout so the model sees red
+   lights in both its training data and its own rollouts.
 """
 
 from __future__ import annotations
@@ -26,7 +28,7 @@ PY = sys.executable
 DATA = os.path.join(ROOT, "data", "learned")
 SUITES = os.path.join(ROOT, "data", "suites")
 OUT = os.path.join(ROOT, "planners", "learned", "model")
-BETAS = [0.5, 0.25, 0.0, 0.0]
+BETAS = [0.5, 0.25, 0.0, 0.0, 0.0, 0.0]
 
 
 def sh(*args: str) -> None:
@@ -51,13 +53,15 @@ def main() -> None:
         sh(PY, "pipelines/nuplan/convert.py", "--db-dir", "data/nuplan/train-db",
            "--map", "data/nuplan/maps/us-nv-las-vegas-strip.gpkg", "--out", suite("nuplan-train"),
            "--count", "400", "--stride", "50")
-    for name, count, base in (("synthetic-train", 2000, 500000), ("synthetic-dagger", 600, 700000)):
+    for name, count, base, cats in (("synthetic-train", 2000, 500000, None), ("synthetic-dagger", 600, 700000, None),
+                                    ("signal-train", 300, 800000, "signal_stop")):
         if not os.path.exists(os.path.join(suite(name), "manifest.txt")):
-            sh(SIM, "gen-suite", "--out", suite(name), "--count", str(count), "--seed-base", str(base))
+            extra = ["--categories", cats] if cats else []
+            sh(SIM, "gen-suite", "--out", suite(name), "--count", str(count), "--seed-base", str(base), *extra)
 
-    bc = [os.path.join(DATA, "synthetic-train.bin"), os.path.join(DATA, "nuplan-train.bin")]
-    sh(SIM, "features", "--suite-dir", suite("synthetic-train"), "--out", bc[0], "--stride", "1")
-    sh(SIM, "features", "--suite-dir", suite("nuplan-train"), "--out", bc[1], "--stride", "1")
+    bc = [os.path.join(DATA, f"{s}.bin") for s in ("synthetic-train", "nuplan-train", "signal-train")]
+    for s, out in zip(("synthetic-train", "nuplan-train", "signal-train"), bc):
+        sh(SIM, "features", "--suite-dir", suite(s), "--out", out, "--stride", "1")
     work = os.path.join(DATA, "work")
     train(bc, work)
 
@@ -65,7 +69,7 @@ def main() -> None:
     for i, beta in enumerate(BETAS, start=1):
         model = os.path.join(DATA, f"it{i - 1}.onnx")
         shutil.copy(os.path.join(work, "planner.onnx"), model)
-        for s in ("synthetic-dagger", "nuplan-train"):
+        for s in ("synthetic-dagger", "nuplan-train", "signal-train"):
             out = os.path.join(DATA, f"dagger-{s}-{i}.bin")
             sh(SIM, "dagger", "--suite-dir", suite(s), "--policy", f"learned:model={model}", "--teacher", "pdm",
                "--beta", str(beta), "--out", out)
