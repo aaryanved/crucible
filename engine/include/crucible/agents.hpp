@@ -48,6 +48,10 @@ struct AgentRuntime {
   const int32_t* intent = nullptr;  // logged lane per log sample
   int32_t num_intent = 0;
   const AgentTrack* track = nullptr;
+  // Replayed pedestrians, cyclists and objects yield: log playback pauses while
+  // the next logged pose would step into the ego, and resumes `lag_us` late.
+  bool yields = false;
+  int64_t lag_us = 0;
 };
 
 struct AgentSimConfig {

@@ -48,6 +48,7 @@ AgentSim::AgentSim(const Scenario& sc, const AgentSimConfig& cfg, Arena& arena) 
     for (const auto& s : t.states)
       if (s.valid) vmax = dm::max(vmax, dm::sqrt(s.vx * s.vx + s.vy * s.vy));
     ag.can_react = cfg.reactive && t.reactive && t.type == AgentType::Vehicle && vmax > 0.3;
+    ag.yields = cfg.reactive && t.type != AgentType::Vehicle;
 
     // Seeded parameter jitter, independent of agent order.
     Rng rng(mix_seed(mix_seed(sc.seed, cfg.seed), static_cast<uint64_t>(t.id) + 1));
@@ -326,7 +327,19 @@ void AgentSim::step(int64_t k, const Box& ego, double ego_v) {
     AgentRuntime& ag = a_[i];
     if (!ag.simulated) {
       AgentState ns;
-      replay_state(*ag.track, t_next, ns);
+      replay_state(*ag.track, t_next - ag.lag_us, ns);
+      if (ag.yields && ns.valid && ag.st.valid) {
+        // Wait if the next pose enters the ego (with 0.5 m clearance) and the
+        // current one does not; an agent already overlapping keeps moving.
+        const Box margin{ego.cx, ego.cy, ego.heading, ego.length + 1.0, ego.width + 1.0};
+        const Box nb{ns.x, ns.y, ns.heading, ag.length, ag.width};
+        const Box cb{ag.st.x, ag.st.y, ag.st.heading, ag.length, ag.width};
+        if (boxes_overlap(nb, margin) && !boxes_overlap(cb, margin)) {
+          ag.lag_us += kTickUs;
+          ns = ag.st;
+          ns.vx = ns.vy = 0.0;
+        }
+      }
       next_[i] = ns;
       continue;
     }

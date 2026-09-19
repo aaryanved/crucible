@@ -44,6 +44,24 @@ from crucible.fb import AgentState as FbAgentState  # noqa: E402
 
 WINDOW = 151            # samples, 15 s at 10 Hz (--seconds changes it)
 MAX_AGENTS = 100
+EGO_LENGTH, EGO_WIDTH, EGO_WHEELBASE = 5.2, 2.3, 3.1
+
+
+def boxes_overlap(a, b) -> bool:
+    """Separating-axis test for two oriented boxes (cx, cy, yaw, length, width)."""
+    corners = []
+    for cx, cy, yaw, ln, wd in (a, b):
+        c, s = math.cos(yaw), math.sin(yaw)
+        corners.append([(cx + c * dx - s * dy, cy + s * dx + c * dy)
+                        for dx, dy in ((ln / 2, wd / 2), (ln / 2, -wd / 2), (-ln / 2, -wd / 2), (-ln / 2, wd / 2))])
+    for yaw in (a[2], a[2] + math.pi / 2, b[2], b[2] + math.pi / 2):
+        ax, ay = math.cos(yaw), math.sin(yaw)
+        pa = [x * ax + y * ay for x, y in corners[0]]
+        pb = [x * ax + y * ay for x, y in corners[1]]
+        if max(pa) < min(pb) or max(pb) < min(pa):
+            return False
+    return True
+LOG_DT_US = 100_000
 FEET = 0.3048
 DEFAULT_LIMIT = 13.4    # m/s when the map has no limit
 CONNECTOR_WIDTH = 3.6
@@ -321,9 +339,9 @@ def build_pack(sid, category, seed, ego, agents, lanes, signals=()) -> bytes:
     Scenario.AddLogDtUs(b, LOG_DT_US)
     Scenario.AddDurationUs(b, (WINDOW - 1) * LOG_DT_US)
     Scenario.AddMap(b, map_off)
-    Scenario.AddEgoLength(b, 5.2)
-    Scenario.AddEgoWidth(b, 2.3)
-    Scenario.AddEgoWheelbase(b, 3.1)
+    Scenario.AddEgoLength(b, EGO_LENGTH)
+    Scenario.AddEgoWidth(b, EGO_WIDTH)
+    Scenario.AddEgoWheelbase(b, EGO_WHEELBASE)
     Scenario.AddEgoLog(b, ego_vec)
     Scenario.AddEgoRoute(b, route_vec)
     Scenario.AddAgents(b, agents_vec)
@@ -370,6 +388,9 @@ def convert_window(nmap, con, tracks, frames, log_name, start, seed):
         yaw = quat_yaw(*f[4:8])
         ego_states.append((f[2] - ox, f[3] - oy, yaw, math.hypot(f[8], f[9]), f[10], 0.0))
 
+    # Ego box centre: the logged pose is the rear axle.
+    ego_box = [(x + (EGO_WHEELBASE / 2) * math.cos(h), y + (EGO_WHEELBASE / 2) * math.sin(h), h, EGO_LENGTH, EGO_WIDTH)
+               for x, y, h, *_ in ego_states]
     boxes = window_boxes(con, tokens)
     per_track = collections.defaultdict(lambda: [None] * WINDOW)
     for i, tok in enumerate(tokens):
@@ -379,6 +400,26 @@ def convert_window(nmap, con, tracks, frames, log_name, start, seed):
     for track in sorted(per_track):
         cat, width, length = tracks[track]
         seq = per_track[track]
+        # A track that never moves while observed was already standing there
+        # before the logging car detected it (a parked car, a fixed object):
+        # it is extended back to the start of the window. A planner running
+        # ahead of the expert's timing would otherwise meet parked cars that
+        # pop into existence a few metres ahead. It is not extended past its
+        # last sighting, since a car waiting at a light may since have left.
+        seen = [s for s in seq if s is not None]
+        if seen and seq[0] is None and max(math.hypot(s[3], s[4]) for s in seen) < 0.3:
+            first = next(i for i, s in enumerate(seq) if s is not None)
+            seq = [seq[first][:3] + (0.0, 0.0)] * first + seq[first:]
+        pts = np.array([[s[0], s[1]] for s in seq if s is not None])
+        near = np.min(((pts[:, None, :] - np.column_stack([ex - ox, ey - oy])[None, ::5, :]) ** 2).sum(-1))
+        if near > 60.0 ** 2:
+            continue
+        # A track that overlaps the logged ego at the same instant is a labelling
+        # artefact (often the ego itself, or a box drawn around a parked
+        # vehicle the ego is beside); it would collide with any planner at t=0.
+        if any(boxes_overlap(ego_box[i], (s[0], s[1], s[2], length, width)) for i, s in enumerate(seq)
+               if s is not None and abs(s[0] - ego_box[i][0]) < 8.0 and abs(s[1] - ego_box[i][1]) < 8.0):
+            continue
         typ = CATEGORY_TYPE.get(cat, 3)
         states = [(s[0], s[1], s[2], s[3], s[4], True) if s is not None else (0.0, 0.0, 0.0, 0.0, 0.0, False)
                   for s in seq]

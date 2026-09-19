@@ -49,6 +49,11 @@ flowchart LR
    deterministic generator, and are stored and cached by the SHA-256 of
    their bytes. [ADR 0002](decisions/0002-flatbuffers-for-scenario-packs.md),
    [ADR 0005](decisions/0005-synthetic-scenarios-and-dataset-access.md).
+   The nuPlan converter drops tracks that overlap the logged ego at the
+   same instant (labelling artefacts) and extends tracks that never move
+   while observed back to the start of the window, so a planner running
+   ahead of the expert's timing does not meet parked cars that appear a
+   few metres in front of it.
 2. **Orchestrator.** `crucible run` resolves a suite, computes a cache key
    per scenario (pack hash, planner build, config, seed, engine build) and
    serves hits straight from Postgres
@@ -62,7 +67,9 @@ flowchart LR
    then acknowledge. A dead worker's lease expires and the task goes to
    someone else ([ADR 0008](decisions/0008-work-queue-leases-and-result-path.md)).
 4. **Engine** (`engine/`, C++20). A 10 ms virtual clock drives a kinematic
-   bicycle ego, IDM/MOBIL background agents and the metric accumulator out
+   bicycle ego, IDM/MOBIL background vehicles (replayed pedestrians,
+   cyclists and objects pause their log playback rather than step into the
+   ego) and the metric accumulator out
    of one arena, with no allocation in the tick loop. Every 100 ms it asks
    the planner for a trajectory. It measures the real time the planner took
    but lets only the on-time/late outcome enter the simulation
