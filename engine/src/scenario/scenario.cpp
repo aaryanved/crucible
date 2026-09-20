@@ -19,6 +19,51 @@ std::vector<uint8_t> read_file(const std::string& path) {
   return buf;
 }
 
+std::vector<uint8_t> write_scenario(const Scenario& sc) {
+  // Each nested builder call gets its own statement: they append as they run
+  // and argument evaluation order is unspecified, which would change the
+  // byte layout between compilers (see docs/determinism.md).
+  flatbuffers::FlatBufferBuilder fbb(64 * 1024);
+  std::vector<flatbuffers::Offset<fb::Lane>> lanes;
+  for (const Lane& l : sc.map.lanes()) {
+    std::vector<fb::Vec2> pts;
+    for (const Vec2& p : l.pts) pts.emplace_back(p.x, p.y);
+    const auto centerline = fbb.CreateVectorOfStructs(pts);
+    const auto succ = fbb.CreateVector(l.successors);
+    lanes.push_back(fb::CreateLane(fbb, l.id, centerline, l.width, l.speed_limit, l.left, l.right, succ));
+  }
+  const auto lanes_vec = fbb.CreateVector(lanes);
+  const auto map = fb::CreateMap(fbb, lanes_vec);
+  std::vector<fb::EgoState> elog;
+  for (const EgoState& e : sc.ego_log) elog.emplace_back(e.x, e.y, e.heading, e.v, e.a, e.steer);
+  std::vector<flatbuffers::Offset<fb::Agent>> agents;
+  for (const AgentTrack& a : sc.agents) {
+    std::vector<fb::AgentState> st;
+    for (const AgentState& s : a.states) st.emplace_back(s.x, s.y, s.heading, s.vx, s.vy, s.valid);
+    const auto states = fbb.CreateVectorOfStructs(st);
+    agents.push_back(fb::CreateAgent(fbb, a.id, static_cast<fb::AgentType>(a.type), a.length, a.width, states,
+                                     a.reactive));
+  }
+  std::vector<flatbuffers::Offset<fb::Signal>> sigs;
+  for (const SignalTrack& t : sc.signals) {
+    const auto states = fbb.CreateVector(t.states);
+    sigs.push_back(fb::CreateSignal(fbb, t.lane, states, t.stop_s));
+  }
+  const auto id_s = fbb.CreateString(sc.id);
+  const auto cat_s = fbb.CreateString(sc.category);
+  const auto src_s = fbb.CreateString(sc.source);
+  const auto elog_v = fbb.CreateVectorOfStructs(elog);
+  const auto route_v = fbb.CreateVector(sc.route);
+  const auto agents_v = fbb.CreateVector(agents);
+  flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<fb::Signal>>> signals_v = 0;
+  if (!sigs.empty()) signals_v = fbb.CreateVector(sigs);
+  const auto out = fb::CreateScenario(fbb, id_s, cat_s, src_s, sc.seed, sc.log_dt_us, sc.duration_us, map,
+                                      sc.ego_length, sc.ego_width, sc.ego_wheelbase, elog_v, route_v, agents_v,
+                                      signals_v);
+  fb::FinishScenarioBuffer(fbb, out);
+  return {fbb.GetBufferPointer(), fbb.GetBufferPointer() + fbb.GetSize()};
+}
+
 Scenario parse_scenario(const uint8_t* data, size_t size, const std::string& origin) {
   flatbuffers::Verifier verifier(data, size);
   if (!fb::VerifyScenarioBuffer(verifier)) throw std::runtime_error("corrupt scenario pack: " + origin);

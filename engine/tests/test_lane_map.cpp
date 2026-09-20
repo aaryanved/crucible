@@ -58,3 +58,32 @@ TEST(Rng, ReproducibleStream) {
   Rng c(42);
   EXPECT_EQ(c.next(), 0xbdd732262feb6e95ULL);
 }
+
+TEST(LaneMap, NearestPrefersALaneOnTheRoute) {
+  // Two junction connectors leaving the same stop line: they share their
+  // first metres and only then diverge, as nuPlan's do.
+  LaneMap m;
+  Lane straight; straight.id = 7; straight.width = 3.6;
+  Lane turn; turn.id = 3; turn.width = 3.6;
+  for (int i = 0; i <= 20; ++i) {
+    const double s = i * 2.0;
+    straight.pts.push_back({s, 0.0});
+    // The turn peels off to the right after 10 m.
+    turn.pts.push_back({s, s <= 10.0 ? 0.0 : -(s - 10.0) * 0.15});
+  }
+  m.add_lane(straight);
+  m.add_lane(turn);
+  m.finalize();
+
+  // A pose 5 m in, where the two lanes coincide, matches the lower id.
+  const Frenet plain = m.nearest(5.0, 0.0, 0.0, true);
+  EXPECT_EQ(plain.lane, 3);
+  // Told which way the drive went, it matches that lane instead.
+  EXPECT_EQ(m.nearest_on_route(5.0, 0.0, 0.0, {7}).lane, 7);
+  EXPECT_EQ(m.nearest_on_route(5.0, 0.0, 0.0, {3}).lane, 3);
+  // Once they have diverged, geometry decides and the route cannot override.
+  EXPECT_EQ(m.nearest_on_route(30.0, 0.0, 0.0, {3}).lane, 7);
+  // An empty route, or one that names no lane here, leaves nearest() alone.
+  EXPECT_EQ(m.nearest_on_route(5.0, 0.0, 0.0, {}).lane, plain.lane);
+  EXPECT_EQ(m.nearest_on_route(5.0, 0.0, 0.0, {99}).lane, plain.lane);
+}

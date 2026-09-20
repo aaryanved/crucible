@@ -204,3 +204,144 @@ TEST(Signals, PdmStopsAtRedAndMetricCatchesViolations) {
   EXPECT_GT(blind_runs, 3);
   EXPECT_EQ(aware_runs, 0);
 }
+
+namespace {
+// A straight 300 m lane, for scenarios built to isolate one behaviour
+// rather than to look like traffic.
+Scenario straight_lane(const std::string& id) {
+  Scenario sc;
+  sc.id = id;
+  sc.category = "unit";
+  sc.source = "unit";
+  Lane l;
+  l.id = 0;
+  l.width = 3.6;
+  l.speed_limit = 13.9;
+  for (int i = 0; i <= 300; ++i) l.pts.push_back({static_cast<double>(i), 0.0});
+  sc.map.add_lane(l);
+  sc.map.finalize();
+  sc.route = {0};
+  sc.duration_us = 15'000'000;
+  return sc;
+}
+
+// Planners load the map from the pack, so a scenario built in code has to be
+// written out and read back before it can be simulated.
+Scenario via_pack(const Scenario& sc) {
+  const std::string path = ::testing::TempDir() + sc.id + ".crsc";
+  write_file(path, write_scenario(sc));
+  return load_scenario(path);
+}
+
+// An expert log along that lane: `hold` samples standing still, then 10 m/s.
+void expert_drives(Scenario& sc, int hold) {
+  double x = 0.0;
+  for (int k = 0; k <= 150; ++k) {
+    EgoState e;
+    e.x = x;
+    e.v = k >= hold ? 10.0 : 0.0;
+    sc.ego_log.push_back(e);
+    if (k >= hold) x += 1.0;  // 10 m/s at the 10 Hz log rate
+  }
+}
+
+// Distance from the ego's rear axle to the rear bumper of a vehicle whose
+// centre is at `lead_x`, once the ego has travelled `travelled` metres.
+double bumper_gap(const Scenario& sc, double lead_x, double lead_length, double travelled) {
+  return (lead_x - lead_length * 0.5) - (travelled + sc.ego_wheelbase * 0.5 + sc.ego_length * 0.5);
+}
+}  // namespace
+
+// The leader gap once added half a wheelbase where it should have subtracted
+// it, so the planner came to rest inside the car in front.
+TEST(Pdm, StopsBehindStoppedTrafficNotInsideIt) {
+  Scenario sc = straight_lane("unit-standoff");
+  expert_drives(sc, 0);  // the expert drives the whole lane; it is only a reference path
+  const double lead_x = 60.0, lead_len = 4.6;
+  AgentTrack lead;
+  lead.id = 1;
+  lead.type = AgentType::Vehicle;
+  lead.length = lead_len;
+  lead.width = 1.9;
+  lead.reactive = false;
+  for (size_t k = 0; k < sc.ego_log.size(); ++k) lead.states.push_back({lead_x, 0.0, 0.0, 0.0, 0.0, true});
+  sc.agents.push_back(lead);
+
+  planners::InProcessEndpoint pdm("pdm");
+  const RunResult r = simulate(via_pack(sc), pdm, SimConfig{});
+  EXPECT_EQ(r.metrics.collisions, 0);
+  // The expert path runs straight down the lane, so progress is how far the
+  // ego got: it should come to rest a car-like distance behind the leader.
+  const double gap = bumper_gap(sc, lead_x, lead_len, r.metrics.ego_progress_m);
+  EXPECT_GT(gap, 0.3) << "stopped " << gap << " m from the leader's bumper";
+  EXPECT_LT(gap, 6.0) << "stopped " << gap << " m short, which is not following";
+}
+
+// Progress projected the ego onto the expert path within a 40-sample window,
+// so an expert that waited longer than 4 s pinned progress at zero.
+TEST(Metrics, ProgressCountsPastAnExpertThatWaited) {
+  Scenario sc = straight_lane("unit-waiting-expert");
+  expert_drives(sc, 80);  // stands still for 8 s, then drives away
+  planners::InProcessEndpoint pdm("pdm");
+  const RunResult r = simulate(via_pack(sc), pdm, SimConfig{});
+  EXPECT_GT(r.metrics.expert_progress_m, 60.0);
+  // The planner has an empty road and sets off at once, so it covers at
+  // least as much ground as the expert did after its wait.
+  EXPECT_GT(r.metrics.ego_progress_m, 60.0);
+  EXPECT_GT(r.metrics.progress_ratio, 0.9) << "ego " << r.metrics.ego_progress_m << " m";
+}
+
+// Logged pedestrians walk their track regardless of where the ego is; with
+// the ego somewhere the real car never was, they walked through it.
+TEST(Agents, ReplayedPedestrianWaitsForTheEgo) {
+  Scenario sc = straight_lane("unit-pedestrian");
+  for (int k = 0; k <= 150; ++k) sc.ego_log.push_back(EgoState{});  // the ego stands still at the origin
+  AgentTrack ped;
+  ped.id = 1;
+  ped.type = AgentType::Pedestrian;
+  ped.length = 0.5;
+  ped.width = 0.5;
+  ped.reactive = false;
+  // Crosses the lane where the stationary ego is sitting.
+  for (int k = 0; k <= 150; ++k) ped.states.push_back({sc.ego_wheelbase * 0.5, -6.0 + k * 0.08, 1.5708, 0.0, 0.8, true});
+  sc.agents.push_back(ped);
+
+  planners::InProcessEndpoint straight("straight");  // holds v = 0: the ego is the obstacle here
+  const Scenario packed = via_pack(sc);
+  SimConfig cfg;
+  const RunResult yielding = simulate(packed, straight, cfg);
+  EXPECT_EQ(yielding.metrics.collisions, 0) << "the pedestrian should wait rather than walk into the ego";
+  cfg.reactive_agents = false;
+  const RunResult replayed = simulate(packed, straight, cfg);
+  EXPECT_GT(replayed.metrics.collisions, 0) << "without yielding the logged track walks through the ego";
+}
+
+// The writer and the parser have to agree, or a scenario built or rewritten
+// by a tool would not be the one that ran.
+TEST(Scenario, PackRoundTripPreservesTheRun) {
+  for (const auto& cat : {std::string("dense_traffic"), std::string("signal_stop")}) {
+    std::string id;
+    auto bytes = synth::generate(cat, 5, &id);
+    const std::string path = ::testing::TempDir() + id + "-rt.crsc";
+    write_file(path, bytes);
+    const Scenario a = load_scenario(path);
+    const std::string path2 = ::testing::TempDir() + id + "-rt2.crsc";
+    write_file(path2, write_scenario(a));
+    const Scenario b = load_scenario(path2);
+
+    ASSERT_EQ(a.id, b.id);
+    ASSERT_EQ(a.category, b.category);
+    ASSERT_EQ(a.duration_us, b.duration_us);
+    ASSERT_EQ(a.map.lanes().size(), b.map.lanes().size());
+    ASSERT_EQ(a.agents.size(), b.agents.size());
+    ASSERT_EQ(a.signals.size(), b.signals.size());
+    ASSERT_EQ(a.route, b.route);
+    for (size_t i = 0; i < a.signals.size(); ++i) {
+      EXPECT_EQ(a.signals[i].lane, b.signals[i].lane);
+      EXPECT_EQ(a.signals[i].states, b.signals[i].states);
+      EXPECT_EQ(a.signals[i].stop_s, b.signals[i].stop_s);
+    }
+    planners::InProcessEndpoint pdm("pdm");
+    EXPECT_EQ(simulate(a, pdm, SimConfig{}).fingerprint, simulate(b, pdm, SimConfig{}).fingerprint) << cat;
+  }
+}

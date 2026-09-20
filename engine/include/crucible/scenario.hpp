@@ -46,6 +46,9 @@ struct Scenario {
 // Loads and verifies a scenario pack. Throws std::runtime_error on a
 // malformed or truncated pack.
 Scenario load_scenario(const std::string& path);
+// Serialises a scenario back to a pack. parse_scenario(write_scenario(sc))
+// reproduces `sc`; the synthetic generator writes its own packs directly.
+std::vector<uint8_t> write_scenario(const Scenario& sc);
 Scenario parse_scenario(const uint8_t* data, size_t size, const std::string& origin);
 std::vector<uint8_t> read_file(const std::string& path);
 
