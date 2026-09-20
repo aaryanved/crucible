@@ -32,6 +32,14 @@ MetricsAccumulator::MetricsAccumulator(const Scenario& sc, Arena& arena) : sc_(s
     expert_s_[i] = expert_s_[i - 1] + dm::sqrt(dx * dx + dy * dy);
   }
   m_.expert_progress_m = expert_s_[n_expert_ - 1];
+  n_stops_ = static_cast<int32_t>(sc.signals.size());
+  stop_x_ = arena.alloc_array<double>(static_cast<size_t>(n_stops_ > 0 ? n_stops_ : 1));
+  stop_y_ = arena.alloc_array<double>(static_cast<size_t>(n_stops_ > 0 ? n_stops_ : 1));
+  for (int32_t i = 0; i < n_stops_; ++i) {
+    double h;
+    sc.map.eval(sc.signals[static_cast<size_t>(i)].lane, sc.signals[static_cast<size_t>(i)].stop_s, 0.0,
+                stop_x_[i], stop_y_[i], h);
+  }
 }
 
 double MetricsAccumulator::expert_arclength(double x, double y) {
@@ -130,7 +138,15 @@ void MetricsAccumulator::observe(int64_t k, const EgoState& ego, const AgentSim&
   // Red lights: the front bumper crosses a signalled lane's stop line while
   // the signal is red (moving along the lane, or entering it already past
   // the line).
-  if (!sc_.signals.empty()) {
+  // Only worth projecting when a stop line is within reach: at 10 ms a tick,
+  // a line 30 m away cannot be crossed before the next one.
+  bool near_stop = false;
+  for (int32_t i = 0; i < n_stops_ && !near_stop; ++i) {
+    const double dx = stop_x_[i] - ego.x, dy = stop_y_[i] - ego.y;
+    near_stop = dx * dx + dy * dy < 30.0 * 30.0;
+  }
+  if (!near_stop) have_front_ = false;
+  if (near_stop) {
     double sh, ch;
     dm::sincos(ego.heading, sh, ch);
     const double fx = eb.cx + ch * sc_.ego_length * 0.5, fy = eb.cy + sh * sc_.ego_length * 0.5;

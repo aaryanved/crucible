@@ -328,7 +328,8 @@ void AgentSim::step(int64_t k, const Box& ego, double ego_v) {
     if (!ag.simulated) {
       AgentState ns;
       replay_state(*ag.track, t_next - ag.lag_us, ns);
-      if (ag.yields && ns.valid && ag.st.valid) {
+      const double edx = ns.x - ego.cx, edy = ns.y - ego.cy;
+      if (ag.yields && ns.valid && ag.st.valid && edx * edx + edy * edy < 100.0) {
         // Wait if the next pose enters the ego (with 0.5 m clearance) and the
         // current one does not; an agent already overlapping keeps moving.
         const Box margin{ego.cx, ego.cy, ego.heading, ego.length + 1.0, ego.width + 1.0};
