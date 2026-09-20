@@ -42,8 +42,11 @@ jobs:
         run: |
           python3 -m venv .venv && .venv/bin/pip install -q numpy scipy 'psycopg[binary]' pytest
           cd aggregator && ../.venv/bin/python -m pytest -q
-      - name: converter tests
-        run: .venv/bin/python -m pytest pipelines/tests -q
+      - name: python lint and converter tests
+        run: |
+          .venv/bin/pip install -q pyflakes
+          .venv/bin/python -m pyflakes pipelines aggregator bench
+          .venv/bin/python -m pytest pipelines/tests -q
       - name: 10 repeated runs, identical fingerprints
         run: |
           ./build/bin/crucible-sim gen-suite --out data/suites/ci-20 --count 20

@@ -1,0 +1,218 @@
+{
+ "title": "The same regression over 200 short scenarios",
+ "suite": "nuplan-200",
+ "planner_a": "pdm",
+ "planner_b": "pdm, high-fidelity search",
+ "spec_a": "pdm",
+ "spec_b": "pdm:speeds=8,offsets=5,check_substeps=10,check_horizon=8",
+ "run_args": "--isolation process --cpu-cores 0.1 --budget-ms 30",
+ "generated_at": "2026-09-20 06:33 UTC",
+ "n_pairs": 200,
+ "verdict": "regressed",
+ "resamples": 10000,
+ "fdr": 0.05,
+ "metrics": [
+  {
+   "name": "collision",
+   "worse_when_higher": true,
+   "mean_a": 0.055,
+   "mean_b": 0.33,
+   "delta": 0.275,
+   "ci_low": 0.21,
+   "ci_high": 0.3401249999999982,
+   "p_value": 9.999000099990002e-05,
+   "q_value": 0.00013748625137486253,
+   "significant": true,
+   "verdict": "regressed"
+  },
+  {
+   "name": "at_fault_collision",
+   "worse_when_higher": true,
+   "mean_a": 0.01,
+   "mean_b": 0.31,
+   "delta": 0.3,
+   "ci_low": 0.24,
+   "ci_high": 0.365,
+   "p_value": 9.999000099990002e-05,
+   "q_value": 0.00013748625137486253,
+   "significant": true,
+   "verdict": "regressed"
+  },
+  {
+   "name": "ttc_violation",
+   "worse_when_higher": true,
+   "mean_a": 0.065,
+   "mean_b": 0.38,
+   "delta": 0.315,
+   "ci_low": 0.25,
+   "ci_high": 0.385,
+   "p_value": 9.999000099990002e-05,
+   "q_value": 0.00013748625137486253,
+   "significant": true,
+   "verdict": "regressed"
+  },
+  {
+   "name": "min_ttc_s",
+   "worse_when_higher": false,
+   "mean_a": 3.0515000000000003,
+   "mean_b": 2.28,
+   "delta": -0.7715000000000001,
+   "ci_low": -1.006525,
+   "ci_high": -0.54,
+   "p_value": 9.999000099990002e-05,
+   "q_value": 0.00013748625137486253,
+   "significant": true,
+   "verdict": "regressed"
+  },
+  {
+   "name": "drivable_violation",
+   "worse_when_higher": true,
+   "mean_a": 0.009956664999999998,
+   "mean_b": 0.097613335,
+   "delta": 0.08765667,
+   "ci_low": 0.05760642975000001,
+   "ci_high": 0.120603345125,
+   "p_value": 9.999000099990002e-05,
+   "q_value": 0.00013748625137486253,
+   "significant": true,
+   "verdict": "regressed"
+  },
+  {
+   "name": "red_light_violation",
+   "worse_when_higher": true,
+   "mean_a": 0.0,
+   "mean_b": 0.035,
+   "delta": 0.035,
+   "ci_low": 0.01,
+   "ci_high": 0.06,
+   "p_value": 0.0053994600539946005,
+   "q_value": 0.00593940605939406,
+   "significant": true,
+   "verdict": "regressed"
+  },
+  {
+   "name": "progress_ratio",
+   "worse_when_higher": false,
+   "mean_a": 0.8186716749999999,
+   "mean_b": 0.7766345699999999,
+   "delta": -0.042037105000000005,
+   "ci_low": -0.078286132125,
+   "ci_high": -0.006080501125000006,
+   "p_value": 0.0226977302269773,
+   "q_value": 0.0226977302269773,
+   "significant": true,
+   "verdict": "regressed"
+  },
+  {
+   "name": "comfort_violation",
+   "worse_when_higher": true,
+   "mean_a": 0.068815855,
+   "mean_b": 0.034332839999999996,
+   "delta": -0.034483015,
+   "ci_low": -0.04459971174999999,
+   "ci_high": -0.024429654000000002,
+   "p_value": 9.999000099990002e-05,
+   "q_value": 0.00013748625137486253,
+   "significant": true,
+   "verdict": "improved"
+  },
+  {
+   "name": "speeding",
+   "worse_when_higher": true,
+   "mean_a": 0.00609666,
+   "mean_b": 0.047793325,
+   "delta": 0.041696665,
+   "ci_low": 0.025449647125,
+   "ci_high": 0.061377106,
+   "p_value": 0.00019998000199980003,
+   "q_value": 0.00024442000244420003,
+   "significant": true,
+   "verdict": "regressed"
+  },
+  {
+   "name": "deadline_miss_rate",
+   "worse_when_higher": true,
+   "mean_a": 0.00013334,
+   "mean_b": 0.8975999949999999,
+   "delta": 0.8974666550000001,
+   "ci_low": 0.882233319875,
+   "ci_high": 0.911799980375,
+   "p_value": 9.999000099990002e-05,
+   "q_value": 0.00013748625137486253,
+   "significant": true,
+   "verdict": "regressed"
+  },
+  {
+   "name": "stale_decision_fraction",
+   "worse_when_higher": true,
+   "mean_a": 0.00010666,
+   "mean_b": 0.8865199899999999,
+   "delta": 0.88641333,
+   "ci_low": 0.8704463410000001,
+   "ci_high": 0.9015705975000001,
+   "p_value": 9.999000099990002e-05,
+   "q_value": 0.00013748625137486253,
+   "significant": true,
+   "verdict": "regressed"
+  }
+ ],
+ "sprt": {
+  "decision": "regression",
+  "n_used": 7,
+  "n_discordant": 7,
+  "llr": 2.8382557567571514,
+  "p1": 0.75
+ },
+ "worst": [
+  {
+   "scenario_id": "nup-20210609172318-01400",
+   "category": "near_pedestrian_on_crosswalk",
+   "score": 74.96459999999999
+  },
+  {
+   "scenario_id": "nup-20210512233644-03200",
+   "category": "traversing_intersection",
+   "score": 74.91151500000001
+  },
+  {
+   "scenario_id": "nup-20210603120206-03600",
+   "category": "traversing_pickup_dropoff",
+   "score": 73.93761
+  },
+  {
+   "scenario_id": "nup-20210614183341-01600",
+   "category": "traversing_pickup_dropoff",
+   "score": 73.190465
+  },
+  {
+   "scenario_id": "nup-20210608143524-02400",
+   "category": "traversing_pickup_dropoff",
+   "score": 70.27383499999999
+  },
+  {
+   "scenario_id": "nup-20210628150202-00100",
+   "category": "traversing_intersection",
+   "score": 69.105575
+  },
+  {
+   "scenario_id": "nup-20210512233644-01500",
+   "category": "near_pedestrian_at_pickup_dropoff",
+   "score": 67.33576
+  },
+  {
+   "scenario_id": "nup-20210609172318-00200",
+   "category": "near_pedestrian_on_crosswalk",
+   "score": 67.24181
+  },
+  {
+   "scenario_id": "nup-20210609172318-00000",
+   "category": "near_barrier_on_driveable",
+   "score": 66.99986
+  },
+  {
+   "scenario_id": "nup-20210512233644-01800",
+   "category": "traversing_pickup_dropoff",
+   "score": 65.772585
+  }
+ ]
+}

@@ -2,6 +2,10 @@
 
     python bench/export_demo.py --suite nuplan-200 --a pdm --b SPEC --title "..." [--top 24]
 
+Each run writes one comparison under its own --id and adds it to
+data/reports.json, the index the app offers in its report switcher; other
+comparisons already exported are left alone.
+
 Everything is produced by running the system: both planners over the suite
 (crucible-sim, natively or in the Linux engine image with --docker when CPU
 quotas are involved), with every trace recorded in the same run as the
@@ -53,18 +57,19 @@ def category(pack: str) -> str:
     return out.split("category=")[1].split()[0]
 
 
-def write_summary(rep: dict) -> None:
-    """The committed record of the published comparison (bench/out/flagship.json)."""
+def write_summary(rep: dict, rid: str) -> None:
+    """The committed record of a published comparison (bench/out/comparison_<id>.json)."""
     keep = {k: rep.get(k) for k in ("title", "suite", "planner_a", "planner_b", "spec_a", "spec_b", "run_args",
                                     "generated_at", "n_pairs", "verdict", "resamples", "fdr", "metrics", "sprt")}
     keep["worst"] = [{k: s[k] for k in ("scenario_id", "category", "score")} for s in rep["scenarios"][:10]]
-    with open(os.path.join(ROOT, "bench", "out", "flagship.json"), "w") as f:
+    with open(os.path.join(ROOT, "bench", "out", f"comparison_{rid}.json"), "w") as f:
         json.dump(keep, f, indent=1)
 
 
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--suite", default="nuplan-200")
+    ap.add_argument("--id", default="flagship", help="comparison id: data/<id>.json, traces under data/traces/<id>")
     ap.add_argument("--a", default="pdm")
     ap.add_argument("--b", required=True)
     ap.add_argument("--label-a", default="")
@@ -91,17 +96,18 @@ def main() -> None:
             rb[sid]["category"] = cat
     rep = compare(ra, rb, resamples=10_000)
 
-    if os.path.exists(OUT):
-        shutil.rmtree(OUT)
-    os.makedirs(os.path.join(OUT, "traces"))
+    trace_dir = os.path.join(OUT, "traces", args.id)
+    if os.path.exists(trace_dir):
+        shutil.rmtree(trace_dir)
+    os.makedirs(trace_dir, exist_ok=True)
     worst = [s for s in rep["scenarios"] if s["score"] > 0][: args.top]
     best = [s for s in reversed(rep["scenarios"]) if s["score"] < 0][: args.improved]
     for s in worst + best:
         sid = s["scenario_id"]
         for side in ("a", "b"):
             raw = os.path.join(tmp, side, f"{sid}.crtr.zst")
-            subprocess.run([CRUCIBLE, "trace-json", raw, os.path.join(OUT, "traces", f"{side}-{sid}.json")], check=True)
-            s[f"trace_{side}"] = f"traces/{side}-{sid}.json"
+            subprocess.run([CRUCIBLE, "trace-json", raw, os.path.join(trace_dir, f"{side}-{sid}.json")], check=True)
+            s[f"trace_{side}"] = f"traces/{args.id}/{side}-{sid}.json"
         s["latency_a"] = ra[sid]["latency_ticks"]
         s["latency_b"] = rb[sid]["latency_ticks"]
     shutil.rmtree(tmp)
@@ -109,7 +115,7 @@ def main() -> None:
     for s in rep["scenarios"]:
         s.setdefault("trace_a", "")
         s.setdefault("trace_b", "")
-    rep["id"] = "flagship"
+    rep["id"] = args.id
     rep["title"] = args.title
     rep["suite"] = args.suite
     rep["planner_a"] = args.label_a or args.a
@@ -118,11 +124,21 @@ def main() -> None:
     rep["spec_b"] = args.b
     rep["run_args"] = args.run_args
     rep["generated_at"] = datetime.datetime.now(datetime.timezone.utc).strftime("%Y-%m-%d %H:%M UTC")
-    with open(os.path.join(OUT, "flagship.json"), "w") as f:
+    with open(os.path.join(OUT, f"{args.id}.json"), "w") as f:
         json.dump(rep, f, separators=(",", ":"))
 
+    # The index the app reads: this comparison, plus any exported earlier.
+    index_path = os.path.join(OUT, "reports.json")
+    index = json.load(open(index_path)) if os.path.exists(index_path) else []
+    index = [r for r in index if r["id"] != args.id and os.path.exists(os.path.join(OUT, r["id"] + ".json"))]
+    index.append({k: rep[k] for k in ("id", "title", "suite", "planner_a", "planner_b", "n_pairs", "verdict",
+                                      "generated_at")})
+    index.sort(key=lambda r: r["id"] != "flagship")  # the flagship comparison opens first
+    with open(index_path, "w") as f:
+        json.dump(index, f, indent=1)
+
     if args.record:
-        write_summary(rep)
+        write_summary(rep, args.id)
 
     sweeps = {}
     for p in glob.glob(os.path.join(ROOT, "bench", "out", "budget_sweep_*.json")):

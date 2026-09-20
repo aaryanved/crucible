@@ -8,6 +8,7 @@ in by hand. Re-run a script, then this, and the document follows.
 
 from __future__ import annotations
 
+import glob
 import json
 import os
 
@@ -214,18 +215,26 @@ def sec7(lines: list[str]) -> None:
 
 
 def sec_flagship(lines: list[str]) -> None:
-    d = load("flagship.json")
-    if not d:
-        return
-    lines += ["## Flagship comparison (the public demo)", "",
-              f"**{d['title']}**: `{d['spec_a']}` (A) against `{d['spec_b']}` (B) on `{d['suite']}`, both run with "
-              f"`{d['run_args']}` in the Linux engine image. {d['n_pairs']} paired scenarios, paired bootstrap "
-              f"×{d['resamples']:,}, Benjamini–Hochberg q < {d['fdr']}. Verdict: **{d['verdict']}**; the SPRT decided "
-              f"`{d['sprt']['decision']}` after {d['sprt']['n_used']} scenarios.", ""]
-    rows = [[m["name"], f"{m['mean_a']:.3f}", f"{m['mean_b']:.3f}", f"{m['delta']:+.3f}",
-             f"[{m['ci_low']:+.3f}, {m['ci_high']:+.3f}]", f"{m['q_value']:.4f}", m["verdict"]] for m in d["metrics"]]
-    lines += [table(["metric", "A", "B", "Δ", "95% CI", "q", "verdict"], rows), "",
-              "Reproduce: `make demo-data` (runs `bench/export_demo.py --docker ...`).", ""]
+    # One section per published comparison (bench/out/comparison_*.json), the
+    # flagship — the one the demo opens on — first.
+    paths = sorted(glob.glob(os.path.join(OUT, "comparison_*.json")),
+                   key=lambda p: (os.path.basename(p) != "comparison_flagship.json", p))
+    for i, path in enumerate(paths):
+        d = json.load(open(path))
+        head = "## Published comparisons (the public demo)" if i == 0 else ""
+        if head:
+            lines += [head, ""]
+        lines += [f"### {d['title']}", "",
+                  f"`{d['spec_a']}` (A) against `{d['spec_b']}` (B) on `{d['suite']}`, both run with "
+                  f"`{d['run_args']}` in the Linux engine image. {d['n_pairs']} paired scenarios, paired bootstrap "
+                  f"×{d['resamples']:,}, Benjamini–Hochberg q < {d['fdr']}. Verdict: **{d['verdict']}**; the SPRT "
+                  f"decided `{d['sprt']['decision']}` after {d['sprt']['n_used']} scenarios.", ""]
+        rows = [[m["name"], f"{m['mean_a']:.3f}", f"{m['mean_b']:.3f}", f"{m['delta']:+.3f}",
+                 f"[{m['ci_low']:+.3f}, {m['ci_high']:+.3f}]", f"{m['q_value']:.4f}", m["verdict"]]
+                for m in d["metrics"]]
+        lines += [table(["metric", "A", "B", "Δ", "95% CI", "q", "verdict"], rows), ""]
+    if paths:
+        lines += ["Reproduce: `make demo-data` (runs `bench/export_demo.py --docker ...` once per comparison).", ""]
 
 
 def main() -> None:

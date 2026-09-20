@@ -15,7 +15,7 @@ import os
 import sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
-from lib import OUT, ROOT, SUITES, Agg, ensure_suite, log, machine, run_docker, write_json  # noqa: E402
+from lib import ROOT, SUITES, Agg, ensure_suite, log, machine, run_docker, write_json  # noqa: E402
 
 BUDGETS = [100, 50, 30, 20, 10]
 DEFAULT_PLANNER = "pdm:speeds=8,offsets=5,check_substeps=10,check_horizon=8"

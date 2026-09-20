@@ -1,5 +1,5 @@
 import numpy as np
-import pytest
+
 from scipy import stats as sps
 
 from crucible_agg.stats import benjamini_hochberg, mcnemar_sample_size, paired_bootstrap, sprt_discordant

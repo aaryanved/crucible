@@ -477,6 +477,16 @@ def convert_window(nmap, con, tracks, frames, log_name, start, seed):
         cat, width, length = tracks[track]
         seq = per_track[track]
         seq = extend_parked(seq)
+        pts = np.array([[s[0], s[1]] for s in seq if s is not None])
+        near = np.min(((pts[:, None, :] - np.column_stack([ex - ox, ey - oy])[None, ::5, :]) ** 2).sum(-1))
+        if near > 60.0 ** 2:
+            continue
+        # A track that overlaps the logged ego at the same instant is a labelling
+        # artefact (often the ego itself, or a box drawn around a parked
+        # vehicle the ego is beside); it would collide with any planner at t=0.
+        if any(boxes_overlap(ego_box[i], (s[0], s[1], s[2], length, width)) for i, s in enumerate(seq)
+               if s is not None and abs(s[0] - ego_box[i][0]) < 8.0 and abs(s[1] - ego_box[i][1]) < 8.0):
+            continue
         typ = CATEGORY_TYPE.get(cat, 3)
         states = [(s[0], s[1], s[2], s[3], s[4], True) if s is not None else (0.0, 0.0, 0.0, 0.0, 0.0, False)
                   for s in seq]
