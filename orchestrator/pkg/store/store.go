@@ -358,15 +358,29 @@ func (s *Store) GetComparison(ctx context.Context, id string) (json.RawMessage, 
 	return rep, err
 }
 
+// ComparisonRef is what a client needs to offer a choice of comparisons
+// without fetching each report: the same fields the static demo's
+// reports.json carries.
 type ComparisonRef struct {
 	ID        string    `json:"id"`
 	RunA      string    `json:"run_a"`
 	RunB      string    `json:"run_b"`
 	CreatedAt time.Time `json:"created_at"`
+	Suite     string    `json:"suite,omitempty"`
+	PlannerA  string    `json:"planner_a,omitempty"`
+	PlannerB  string    `json:"planner_b,omitempty"`
+	NPairs    int       `json:"n_pairs"`
+	Verdict   string    `json:"verdict,omitempty"`
 }
 
 func (s *Store) ListComparisons(ctx context.Context, limit int) ([]ComparisonRef, error) {
-	rows, err := s.Pool.Query(ctx, `select id, run_a, run_b, created_at from comparisons order by created_at desc limit $1`, limit)
+	rows, err := s.Pool.Query(ctx, `select id, run_a, run_b, created_at,
+		coalesce(report->>'suite', report->'run_a'->>'suite', ''),
+		coalesce(report->>'planner_a', report->'run_a'->>'planner', ''),
+		coalesce(report->>'planner_b', report->'run_b'->>'planner', ''),
+		coalesce((report->>'n_pairs')::int, 0),
+		coalesce(report->>'verdict', '')
+		from comparisons order by created_at desc limit $1`, limit)
 	if err != nil {
 		return nil, err
 	}
@@ -374,7 +388,8 @@ func (s *Store) ListComparisons(ctx context.Context, limit int) ([]ComparisonRef
 	var out []ComparisonRef
 	for rows.Next() {
 		var c ComparisonRef
-		if err := rows.Scan(&c.ID, &c.RunA, &c.RunB, &c.CreatedAt); err != nil {
+		if err := rows.Scan(&c.ID, &c.RunA, &c.RunB, &c.CreatedAt, &c.Suite, &c.PlannerA, &c.PlannerB, &c.NPairs,
+			&c.Verdict); err != nil {
 			return nil, err
 		}
 		out = append(out, c)

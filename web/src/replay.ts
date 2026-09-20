@@ -45,7 +45,7 @@ export class Clock {
 }
 
 export interface Palette {
-  bg: string; bgClear: string; road: string; roadEdge: string; mark: string; rule: string; ink: string; ink3: string;
+  bg: string; bgClear: string; road: string; roadEdge: string; ground: string; mark: string; rule: string; ink: string; ink3: string;
   ink4: string; go: string; warn: string; stop: string; ego: string; glass: string; agent: string; agentTop: string;
   object: string; ped: string; expert: string; plan: string;
 }
@@ -63,7 +63,8 @@ export function readPalette(el: Element): Palette {
   const s = getComputedStyle(el);
   const v = (n: string) => s.getPropertyValue(n).trim();
   return {
-    bg: v("--scene"), bgClear: clear(v("--scene")), road: v("--road"), roadEdge: v("--road-edge"), mark: v("--mark"),
+    bg: v("--scene"), bgClear: clear(v("--scene")), road: v("--road"), roadEdge: v("--road-edge"),
+    ground: v("--ground"), mark: v("--mark"),
     rule: v("--rule"), ink: v("--ink"), ink3: v("--ink-3"), ink4: v("--ink-4"), go: v("--go"), warn: v("--warn"),
     stop: v("--stop"), ego: v("--ego"), glass: v("--glass"), agent: v("--agent"), agentTop: v("--agent-top"),
     object: v("--object"), ped: v("--ped"), expert: v("--expert"), plan: v("--plan"),
@@ -217,6 +218,15 @@ export function draw(ctx: CanvasRenderingContext2D, W: number, H: number, dpr: n
   // screen = T * R * flipY * (world - ego)
   ctx.setTransform(c, -s, -s, -c, tx - (c * ecx - s * ecy), ty - (-s * ecx - c * ecy));
   const px = 1 / scale; // one device pixel in world units
+
+  // Drivable ground that is not a lane, then lane corridors.
+  const ground = new Path2D();
+  for (const a of m.r.meta.areas ?? []) {
+    a.pts.forEach(([x, y], i) => (i ? ground.lineTo(x, y) : ground.moveTo(x, y)));
+    ground.closePath();
+  }
+  ctx.fillStyle = pal.ground;
+  ctx.fill(ground, "evenodd");
 
   // Road: lane corridors, then a faint centreline dash.
   ctx.lineJoin = "round";

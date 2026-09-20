@@ -17,6 +17,7 @@
   --scene: #e6e7e9;            /* replay background */
   --road: #cfd1d5;
   --road-edge: #b9bcc2;
+  --ground: #dcdee1;           /* car parks, pickup zones, junction interiors */
   --mark: rgba(255, 255, 255, 0.95);
   --ink: #171a20;
   --ink-2: #393c41;
@@ -53,6 +54,7 @@
     --scene: #101114;
     --road: #2b2d32;
     --road-edge: #3a3d43;
+    --ground: #1e2024;
     --mark: rgba(255, 255, 255, 0.34);
     --ink: #f4f4f4;
     --ink-2: #c8c9cb;
@@ -105,8 +107,12 @@ a { color: inherit; }
 .topbar .vs .who.a { flex: 0 0 auto; max-width: 38%; }
 .topbar .vs .tag { font: 700 10px var(--font-ui); color: var(--ink-4); letter-spacing: 0.1em; }
 .topbar .vs .sep { color: var(--ink-4); font-size: 11px; }
-.topbar .meta { color: var(--ink-3); font: 500 11px var(--font-ui); margin-left: auto; white-space: nowrap; letter-spacing: 0.02em; }
-.topbar nav { display: flex; gap: 4px; }
+.topbar .meta {
+  color: var(--ink-3); font: 500 11px var(--font-ui); margin-left: auto; letter-spacing: 0.02em;
+  display: flex; flex-direction: column; align-items: flex-end; line-height: 1.35; white-space: nowrap;
+}
+.topbar .meta b { color: var(--ink); font-weight: 600; font-size: 11.5px; }
+.topbar nav { display: flex; gap: 8px; align-items: center; }
 .topbar nav a {
   text-decoration: none; padding: 6px 12px; border-radius: var(--r-sm);
   font: 600 11px var(--font-ui); color: var(--ink-3); letter-spacing: 0.12em; text-transform: uppercase;

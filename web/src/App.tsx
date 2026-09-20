@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { BudgetCurve } from "./BudgetCurve";
-import { API, LIVE, loadReport, loadRuns, loadSweeps, type Report, type Run, type Sweep } from "./data";
+import { API, LIVE, loadReport, loadReportIndex, loadRuns, loadSweeps, loadTrace, type Report, type ReportSummary,
+  type Run, type Sweep } from "./data";
 import { ReplayPanel } from "./ReplayPanel";
 import { MetricTable, RankedList } from "./Report";
 
@@ -14,14 +15,38 @@ function useHash(): string {
   return h;
 }
 
-function ReportView({ report, sweeps, scenario }: { report: Report; sweeps: Record<string, Sweep> | null; scenario: string }) {
+function ReportView({ report, sweeps, scenario, onPick }: {
+  report: Report; sweeps: Record<string, Sweep> | null; scenario: string; onPick: (id: string) => void;
+}) {
   const withTrace = report.scenarios.filter((s) => s.trace_a && s.trace_b);
-  const current = withTrace.find((s) => s.scenario_id === scenario) ?? withTrace[0];
+  const at = Math.max(0, withTrace.findIndex((s) => s.scenario_id === scenario));
+  const current = withTrace[at];
+  // n and p walk the ranked list; the next one's traces are fetched while
+  // this one plays, so stepping through drives does not wait on 2 MB of JSON.
+  useEffect(() => {
+    const step = (d: number) => {
+      const next = withTrace[Math.min(withTrace.length - 1, Math.max(0, at + d))];
+      if (next && next !== current) onPick(next.scenario_id);
+    };
+    const onKey = (e: KeyboardEvent) => {
+      if ((e.target as HTMLElement).tagName === "INPUT" || e.metaKey || e.ctrlKey) return;
+      if (e.key === "n") step(1);
+      if (e.key === "p") step(-1);
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, [at, current, onPick, withTrace]);
+  useEffect(() => {
+    const next = withTrace[at + 1];
+    if (!next) return;
+    const id = setTimeout(() => { void loadTrace(next.trace_a); void loadTrace(next.trace_b); }, 1500);
+    return () => clearTimeout(id);
+  }, [at, withTrace]);
   const labelA = report.planner_a ?? report.run_a?.planner ?? "A";
   const labelB = report.planner_b ?? report.run_b?.planner ?? "B";
   return (
     <div className="workspace">
-      <RankedList report={report} current={current?.scenario_id ?? ""} onPick={(id) => (location.hash = `#/s/${id}`)} />
+      <RankedList report={report} current={current?.scenario_id ?? ""} onPick={onPick} />
       <main className="main">
         {current ? <ReplayPanel scenario={current} labelA={labelA} labelB={labelB} /> : <div className="card empty">no traced scenarios</div>}
         <div className="lower">
@@ -84,17 +109,39 @@ function RunsView() {
   );
 }
 
+// #/            the first comparison
+// #/r/<id>      a named comparison
+// #/s/<sid>     a scenario within the current comparison
+function parseHash(hash: string): { report: string; scenario: string; runs: boolean } {
+  const h = hash.replace(/^#\/?/, "");
+  if (h.startsWith("runs")) return { report: "", scenario: "", runs: true };
+  const m = /^r\/([^/]+)(?:\/s\/(.+))?$/.exec(h);
+  if (m) return { report: decodeURIComponent(m[1]), scenario: m[2] ? decodeURIComponent(m[2]) : "", runs: false };
+  const s = /^s\/(.+)$/.exec(h);
+  return { report: "", scenario: s ? decodeURIComponent(s[1]) : "", runs: false };
+}
+
 export default function App() {
   const hash = useHash();
+  const route = parseHash(hash);
+  const [index, setIndex] = useState<ReportSummary[]>([]);
   const [report, setReport] = useState<Report | null>(null);
   const [sweeps, setSweeps] = useState<Record<string, Sweep> | null>(null);
   const [err, setErr] = useState("");
+  const current = route.report || index[0]?.id || "flagship";
+
   useEffect(() => {
-    loadReport().then(setReport).catch((e) => setErr(String(e)));
+    loadReportIndex().then(setIndex).catch(() => setIndex([]));
     loadSweeps().then(setSweeps).catch(() => setSweeps(null));
   }, []);
-  const onRuns = hash.startsWith("#/runs");
-  const scenario = hash.startsWith("#/s/") ? decodeURIComponent(hash.slice(4)) : "";
+  useEffect(() => {
+    let alive = true;
+    setReport(null);
+    setErr("");
+    loadReport(current).then((r) => alive && setReport(r)).catch((e) => alive && setErr(String(e)));
+    return () => { alive = false; };
+  }, [current]);
+
   return (
     <div className="shell">
       <header className="topbar">
@@ -110,13 +157,29 @@ export default function App() {
           </div>
         )}
         <nav>
-          <a href="#/" aria-current={!onRuns ? "page" : undefined}>report</a>
-          <a href="#/runs" aria-current={onRuns ? "page" : undefined}>runs</a>
+          {index.length > 1 && (
+            <span className="seg" role="group" aria-label="comparison">
+              {index.map((r) => (
+                <button key={r.id} aria-pressed={r.id === current} title={`${r.suite} · ${r.n_pairs} scenarios`}
+                        onClick={() => (location.hash = `#/r/${encodeURIComponent(r.id)}`)}>
+                  {r.suite?.replace("nuplan-", "") ?? r.id}
+                </button>
+              ))}
+            </span>
+          )}
+          <a href="#/runs" aria-current={route.runs ? "page" : undefined}>runs</a>
+          <a href="https://github.com/aaryanved/crucible" target="_blank" rel="noreferrer">source</a>
         </nav>
-        {report && <span className="meta">{report.suite} · {report.n_pairs} scenarios{report.generated_at ? ` · ${report.generated_at}` : ""}</span>}
+        {report && (
+          <span className="meta" title={report.generated_at}>
+            {report.title ? <b>{report.title}</b> : null}
+            {report.suite} · {report.n_pairs} scenarios
+          </span>
+        )}
       </header>
-      {onRuns ? <RunsView /> : err ? <div className="empty">{err}</div> : report ? (
-        <ReportView report={report} sweeps={sweeps} scenario={scenario} />
+      {route.runs ? <RunsView /> : err ? <div className="empty">{err}</div> : report ? (
+        <ReportView report={report} sweeps={sweeps} scenario={route.scenario}
+                    onPick={(id) => (location.hash = `#/r/${encodeURIComponent(current)}/s/${encodeURIComponent(id)}`)} />
       ) : (
         <div className="workspace"><aside className="ranked" /><main className="main"><div className="card skeleton" style={{ height: 520 }} /></main></div>
       )}

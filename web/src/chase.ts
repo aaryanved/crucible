@@ -67,8 +67,18 @@ function addLine(c: Cam, path: Path2D, a: number[], b: number[]) {
 export class Ground {
   edges: { l: Float64Array; r: Float64Array; cx: Float64Array; n: number; rad: number; mx: number; my: number }[] = [];
   stops: { ax: number; ay: number; bx: number; by: number; ux: number; uy: number; s: string }[] = [];
+  // Drivable polygons, with a centre and radius for culling.
+  areas: { pts: [number, number][]; kind: number; mx: number; my: number; rad: number }[] = [];
 
   constructor(m: SideModel) {
+    for (const a of m.r.meta.areas ?? []) {
+      if (a.pts.length < 3) continue;
+      let mx = 0, my = 0;
+      for (const [x, y] of a.pts) { mx += x / a.pts.length; my += y / a.pts.length; }
+      let rad = 0;
+      for (const [x, y] of a.pts) rad = Math.max(rad, Math.hypot(x - mx, y - my));
+      this.areas.push({ pts: a.pts, kind: a.kind, mx, my, rad });
+    }
     for (const lane of m.r.meta.lanes) {
       const n = lane.pts.length;
       if (n < 2) continue;
@@ -187,6 +197,17 @@ export function drawChase(ctx: CanvasRenderingContext2D, W: number, H: number, d
     return dx * c.ch + dy * c.sh + c.back + r > NEAR;
   };
 
+  // Drivable ground that is not a lane (car parks, pickup zones, junction
+  // interiors): the surface the car is allowed to be on, under the lanes.
+  const ground = new Path2D();
+  for (const a of g.areas) {
+    if (!visible(a.mx, a.my, a.rad)) continue;
+    const q = a.pts.map(([x, y]) => { toCam(c, x, y, -0.02, tmp); return tmp.slice(); });
+    addPoly(c, ground, q);
+  }
+  ctx.fillStyle = pal.ground;
+  ctx.fill(ground, "evenodd");
+
   // Road surface and lane markings.
   const road = new Path2D(), marks = new Path2D();
   const A = [0, 0, 0], B = [0, 0, 0], C = [0, 0, 0], D = [0, 0, 0];
@@ -251,6 +272,9 @@ export function drawChase(ctx: CanvasRenderingContext2D, W: number, H: number, d
     const n = pts.length / 2;
     const hw = 0.95;
     ctx.fillStyle = mode === 3 ? pal.stop : mode ? pal.warn : pal.plan;
+    // A stale or fallback plan is drawn fainter: it is what the car is
+    // still tracking, not what it would choose now.
+    const peak = mode === 3 ? 0.3 : mode ? 0.34 : 0.62;
     for (let i = 0; i + 1 < n; i++) {
       const x0 = pts[2 * i], y0 = pts[2 * i + 1], x1 = pts[2 * i + 2], y1 = pts[2 * i + 3];
       const len = Math.hypot(x1 - x0, y1 - y0);
@@ -260,7 +284,7 @@ export function drawChase(ctx: CanvasRenderingContext2D, W: number, H: number, d
       const q = [[x0 + nx, y0 + ny], [x1 + nx, y1 + ny], [x1 - nx, y1 - ny], [x0 - nx, y0 - ny]]
         .map(([x, y]) => { toCam(c, x, y, 0.03, tmp); return tmp.slice(); });
       addPoly(c, p, q);
-      ctx.globalAlpha = 0.62 * (1 - i / n) + 0.08;
+      ctx.globalAlpha = peak * (1 - i / n) + 0.06;
       ctx.fill(p);
     }
     ctx.globalAlpha = 1;

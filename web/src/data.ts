@@ -55,6 +55,8 @@ export interface Report {
 }
 
 export interface Lane { id: number; width: number; speed_limit: number; pts: [number, number][] }
+// Drivable ground that is not a lane: 0 generic, 1 car park, 2 junction.
+export interface Area { kind: number; pts: [number, number][] }
 export interface TraceMeta {
   scenario_id: string;
   category: string;
@@ -70,6 +72,7 @@ export interface TraceMeta {
   agents: { id: number; type: number; length: number; width: number }[];
   expert: [number, number][];
   lanes: Lane[];
+  areas?: Area[];
   // One digit per 100 ms (0 unknown, 1 green, 2 yellow, 3 red); stop line `stop` m along the lane.
   signals?: { lane: number; s: string; stop?: number }[];
 }
@@ -92,8 +95,22 @@ async function get<T>(url: string): Promise<T> {
   return r.json() as Promise<T>;
 }
 
+// The comparisons this deployment carries. A live API serves its own list;
+// the static demo ships data/reports.json, written by bench/export_demo.py.
+export interface ReportSummary {
+  id: string; title?: string; suite?: string; planner_a?: string; planner_b?: string;
+  n_pairs: number; verdict: Report["verdict"]; generated_at?: string;
+}
+
+export function loadReportIndex(): Promise<ReportSummary[]> {
+  const url = LIVE ? `${API}/api/comparisons` : `${import.meta.env.BASE_URL}data/reports.json`;
+  return get<(ReportSummary & { created_at?: string })[]>(url)
+    .then((rs) => rs.map((r) => ({ ...r, generated_at: r.generated_at ?? r.created_at })))
+    .catch(() => [] as ReportSummary[]);
+}
+
 export function loadReport(id = "flagship"): Promise<Report> {
-  return LIVE && id !== "flagship" ? get(`${API}/api/comparisons/${id}`) : get(`${import.meta.env.BASE_URL}data/flagship.json`);
+  return LIVE && id !== "flagship" ? get(`${API}/api/comparisons/${id}`) : get(`${import.meta.env.BASE_URL}data/${id}.json`);
 }
 
 const traceCache = new Map<string, Promise<Replay>>();
