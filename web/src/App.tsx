@@ -125,10 +125,14 @@ export default function App() {
   const hash = useHash();
   const route = parseHash(hash);
   const [index, setIndex] = useState<ReportSummary[]>([]);
-  const [report, setReport] = useState<Report | null>(null);
   const [sweeps, setSweeps] = useState<Record<string, Sweep> | null>(null);
-  const [err, setErr] = useState("");
+  // Which comparison the loaded report belongs to, so switching shows the
+  // loading state rather than the previous report's numbers.
+  const [loaded, setLoaded] = useState<{ id: string; report: Report | null; err: string }>(
+    { id: "", report: null, err: "" });
   const current = route.report || index[0]?.id || "flagship";
+  const report = loaded.id === current ? loaded.report : null;
+  const err = loaded.id === current ? loaded.err : "";
 
   useEffect(() => {
     loadReportIndex().then(setIndex).catch(() => setIndex([]));
@@ -136,9 +140,9 @@ export default function App() {
   }, []);
   useEffect(() => {
     let alive = true;
-    setReport(null);
-    setErr("");
-    loadReport(current).then((r) => alive && setReport(r)).catch((e) => alive && setErr(String(e)));
+    loadReport(current)
+      .then((r) => alive && setLoaded({ id: current, report: r, err: "" }))
+      .catch((e) => alive && setLoaded({ id: current, report: null, err: String(e) }));
     return () => { alive = false; };
   }, [current]);
 

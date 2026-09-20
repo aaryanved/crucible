@@ -47,6 +47,22 @@ MAX_AGENTS = 100
 EGO_LENGTH, EGO_WIDTH, EGO_WHEELBASE = 5.2, 2.3, 3.1
 
 
+def extend_parked(seq):
+    """Extend a track that never moved while observed back to the window start.
+
+    Such a track is a parked car or a fixed object: it was already standing
+    there before the logging car detected it. Without this a planner running
+    ahead of the expert's timing meets parked cars that appear a few metres
+    in front of it. It is not extended past its last sighting, since a car
+    waiting at a light may since have driven off.
+    """
+    seen = [s for s in seq if s is not None]
+    if not seen or seq[0] is not None or max(math.hypot(s[3], s[4]) for s in seen) >= 0.3:
+        return seq
+    first = next(i for i, s in enumerate(seq) if s is not None)
+    return [seq[first][:3] + (0.0, 0.0)] * first + seq[first:]
+
+
 def boxes_overlap(a, b) -> bool:
     """Separating-axis test for two oriented boxes (cx, cy, yaw, length, width)."""
     corners = []
@@ -460,26 +476,7 @@ def convert_window(nmap, con, tracks, frames, log_name, start, seed):
     for track in sorted(per_track):
         cat, width, length = tracks[track]
         seq = per_track[track]
-        # A track that never moves while observed was already standing there
-        # before the logging car detected it (a parked car, a fixed object):
-        # it is extended back to the start of the window. A planner running
-        # ahead of the expert's timing would otherwise meet parked cars that
-        # pop into existence a few metres ahead. It is not extended past its
-        # last sighting, since a car waiting at a light may since have left.
-        seen = [s for s in seq if s is not None]
-        if seen and seq[0] is None and max(math.hypot(s[3], s[4]) for s in seen) < 0.3:
-            first = next(i for i, s in enumerate(seq) if s is not None)
-            seq = [seq[first][:3] + (0.0, 0.0)] * first + seq[first:]
-        pts = np.array([[s[0], s[1]] for s in seq if s is not None])
-        near = np.min(((pts[:, None, :] - np.column_stack([ex - ox, ey - oy])[None, ::5, :]) ** 2).sum(-1))
-        if near > 60.0 ** 2:
-            continue
-        # A track that overlaps the logged ego at the same instant is a labelling
-        # artefact (often the ego itself, or a box drawn around a parked
-        # vehicle the ego is beside); it would collide with any planner at t=0.
-        if any(boxes_overlap(ego_box[i], (s[0], s[1], s[2], length, width)) for i, s in enumerate(seq)
-               if s is not None and abs(s[0] - ego_box[i][0]) < 8.0 and abs(s[1] - ego_box[i][1]) < 8.0):
-            continue
+        seq = extend_parked(seq)
         typ = CATEGORY_TYPE.get(cat, 3)
         states = [(s[0], s[1], s[2], s[3], s[4], True) if s is not None else (0.0, 0.0, 0.0, 0.0, 0.0, False)
                   for s in seq]

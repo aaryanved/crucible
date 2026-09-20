@@ -164,9 +164,14 @@ export function ReplayPanel({ scenario, labelA, labelB }: { scenario: ScenarioRo
   const [clock] = useState(() => new Clock());
   const root = useRef<HTMLDivElement>(null);
   const pal = usePalette(root);
-  const [a, setA] = useState<SideModel | null>(null);
-  const [b, setB] = useState<SideModel | null>(null);
-  const [err, setErr] = useState("");
+  // Keyed by scenario id: a stale pair is never shown against a new one.
+  const [loaded, setLoaded] = useState<{ id: string; a: SideModel | null; b: SideModel | null; err: string }>(
+    { id: "", a: null, b: null, err: "" });
+  const fresh = loaded.id === scenario.scenario_id;
+  const a = fresh ? loaded.a : null;
+  const b = fresh ? loaded.b : null;
+  const missing = !scenario.trace_a || !scenario.trace_b;
+  const err = missing ? "no trace recorded for this scenario" : fresh ? loaded.err : "";
   const [view, setView] = useState<View>("chase");
   const [cam, setCam] = useState(1);
   const ga = useMemo(() => (a ? new Ground(a) : null), [a]);
@@ -176,18 +181,18 @@ export function ReplayPanel({ scenario, labelA, labelB }: { scenario: ScenarioRo
 
   useEffect(() => {
     let live = true;
-    setA(null); setB(null); setErr("");
+    const id = scenario.scenario_id;
     clock.toggle(false);
-    if (!scenario.trace_a || !scenario.trace_b) { setErr("no trace recorded for this scenario"); return; }
+    if (!scenario.trace_a || !scenario.trace_b) return;
     Promise.all([loadTrace(scenario.trace_a), loadTrace(scenario.trace_b)]).then(([ra, rb]: [Replay, Replay]) => {
       if (!live) return;
       const ma = new SideModel(ra), mb = new SideModel(rb);
       clock.max = Math.min(ma.nTicks, mb.nTicks);
       // Drives play from the start; the timeline marks each side's first collision.
       clock.set(1);
-      setA(ma); setB(mb);
+      setLoaded({ id, a: ma, b: mb, err: "" });
       clock.toggle(true);
-    }).catch((e) => live && setErr(String(e)));
+    }).catch((e) => live && setLoaded({ id, a: null, b: null, err: String(e) }));
     return () => { live = false; clock.toggle(false); };
   }, [scenario, clock]);
 
