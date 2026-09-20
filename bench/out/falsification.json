@@ -26,7 +26,7 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.8499023437500001,
+   "dropout": null,
    "noise_m": null,
    "min_norm": null,
    "min_z": null,
@@ -39,13 +39,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.5712890625,
+   "dropout": 0.587109375,
    "noise_m": null,
-   "min_norm": 0.6754108973351026,
+   "min_norm": 0.6799312949041936,
    "min_z": [
-    0.1352,
-    0.5586,
-    0.3548
+    0.0665,
+    0.6766,
+    0.0108
    ],
    "evals": 128,
    "category": "curved_road"
@@ -56,7 +56,7 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.78046875,
+   "dropout": 0.79541015625,
    "noise_m": null,
    "min_norm": null,
    "min_z": null,
@@ -69,7 +69,7 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.8542968750000001,
+   "dropout": 0.85517578125,
    "noise_m": null,
    "min_norm": null,
    "min_z": null,
@@ -108,14 +108,14 @@
    "planner": "pdm",
    "rho0": 2.5,
    "passing": true,
-   "latency_ms": 209.765625,
+   "latency_ms": 199.8046875,
    "dropout": null,
-   "noise_m": 0.66796875,
-   "min_norm": 0.26136256979065087,
+   "noise_m": 0.65625,
+   "min_norm": 0.33751879957097236,
    "min_z": [
-    0.0287,
-    0.0018,
-    0.2598
+    0.25,
+    0.0325,
+    0.2244
    ],
    "evals": 128,
    "category": "cut_in"
@@ -128,12 +128,8 @@
    "latency_ms": null,
    "dropout": null,
    "noise_m": null,
-   "min_norm": 0.7933649788018141,
-   "min_z": [
-    0.4534,
-    0.1205,
-    0.6398
-   ],
+   "min_norm": null,
+   "min_z": null,
    "evals": 128,
    "category": "cut_in"
   },
@@ -143,13 +139,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.6240234375,
+   "dropout": 0.64072265625,
    "noise_m": null,
-   "min_norm": 0.7556665172819775,
+   "min_norm": 0.7626134284670717,
    "min_z": [
-    0.0413,
-    0.7545,
-    0.0075
+    0.0649,
+    0.7593,
+    0.0283
    ],
    "evals": 128,
    "category": "dense_traffic"
@@ -157,16 +153,16 @@
   {
    "scenario": "syn-dense_traffic-001018",
    "planner": "pdm",
-   "rho0": 1.1,
+   "rho0": 2.5,
    "passing": true,
-   "latency_ms": 440.0390625,
-   "dropout": 0.53701171875,
+   "latency_ms": null,
+   "dropout": 0.24873046875000002,
    "noise_m": null,
-   "min_norm": 0.3443793634881952,
+   "min_norm": 0.37237719601638636,
    "min_z": [
-    0.0406,
-    0.0,
-    0.342
+    0.022,
+    0.3246,
+    0.1811
    ],
    "evals": 128,
    "category": "dense_traffic"
@@ -210,13 +206,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.397265625,
+   "dropout": 0.80859375,
    "noise_m": null,
-   "min_norm": 0.49501778164694615,
+   "min_norm": 0.6908677322406019,
    "min_z": [
-    0.0011,
-    0.4946,
-    0.021
+    0.2484,
+    0.612,
+    0.2026
    ],
    "evals": 128,
    "category": "follow_lead"
@@ -227,13 +223,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.48603515625,
+   "dropout": 0.5677734375,
    "noise_m": null,
-   "min_norm": 0.5414918998826306,
+   "min_norm": 0.6375755938001242,
    "min_z": [
-    0.0306,
-    0.5405,
-    0.0125
+    0.1919,
+    0.608,
+    0.0003
    ],
    "evals": 128,
    "category": "follow_lead"
@@ -244,13 +240,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.6029296875,
+   "dropout": 0.6099609375,
    "noise_m": null,
-   "min_norm": 0.7485303526991566,
+   "min_norm": 0.7762138195185883,
    "min_z": [
-    0.0621,
-    0.7403,
-    0.0916
+    0.2736,
+    0.6938,
+    0.2151
    ],
    "evals": 128,
    "category": "follow_lead"
@@ -261,13 +257,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.62490234375,
+   "dropout": 0.6477539062500001,
    "noise_m": null,
-   "min_norm": 0.7247080889813177,
+   "min_norm": 0.7227077813329175,
    "min_z": [
-    0.0097,
-    0.7192,
-    0.0886
+    0.1043,
+    0.7085,
+    0.097
    ],
    "evals": 128,
    "category": "follow_lead"
@@ -280,11 +276,11 @@
    "latency_ms": null,
    "dropout": 0.6732421875,
    "noise_m": null,
-   "min_norm": 0.7967476215061691,
+   "min_norm": 0.770104259437275,
    "min_z": [
-    0.1256,
-    0.7557,
-    0.2191
+    0.011,
+    0.765,
+    0.0877
    ],
    "evals": 128,
    "category": "follow_lead"
@@ -295,13 +291,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.38935546875,
-   "noise_m": 1.25390625,
-   "min_norm": 0.4433191443919482,
+   "dropout": 0.397265625,
+   "noise_m": 1.7021484375,
+   "min_norm": 0.4454358524373366,
    "min_z": [
-    0.0024,
-    0.4424,
-    0.0282
+    0.0081,
+    0.4454,
+    0.0003
    ],
    "evals": 128,
    "category": "lead_brake"
@@ -312,13 +308,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.4306640625,
-   "noise_m": 2.0947265625,
-   "min_norm": 0.3847389319399419,
+   "dropout": 0.4376953125,
+   "noise_m": 2.6806640625,
+   "min_norm": 0.5106094900964563,
    "min_z": [
-    0.0128,
-    0.308,
-    0.2302
+    0.2549,
+    0.3597,
+    0.2577
    ],
    "evals": 128,
    "category": "lead_brake"
@@ -326,16 +322,16 @@
   {
    "scenario": "syn-lead_brake-001021",
    "planner": "pdm",
-   "rho0": 0.0,
+   "rho0": 0.6000000000000001,
    "passing": true,
-   "latency_ms": 59.765625,
-   "dropout": 0.05361328125,
-   "noise_m": 1.1455078125,
-   "min_norm": 0.08235035885701003,
+   "latency_ms": null,
+   "dropout": 0.24169921875,
+   "noise_m": 1.7900390625,
+   "min_norm": 0.2743070555336376,
    "min_z": [
-    0.0088,
-    0.072,
-    0.0389
+    0.0303,
+    0.2726,
+    0.0001
    ],
    "evals": 128,
    "category": "lead_brake"
@@ -346,13 +342,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.26015625000000003,
-   "noise_m": 2.642578125,
-   "min_norm": 0.31012768502840465,
+   "dropout": 0.32783203125,
+   "noise_m": 2.748046875,
+   "min_norm": 0.36849227764127435,
    "min_z": [
-    0.0807,
-    0.2973,
-    0.0358
+    0.0308,
+    0.3342,
+    0.1522
    ],
    "evals": 128,
    "category": "lead_brake"
@@ -364,12 +360,12 @@
    "passing": true,
    "latency_ms": null,
    "dropout": 0.4482421875,
-   "noise_m": 1.9365234375,
-   "min_norm": 0.42523042931557586,
+   "noise_m": 2.267578125,
+   "min_norm": 0.435946425433835,
    "min_z": [
-    0.0346,
-    0.3822,
-    0.1831
+    0.0543,
+    0.393,
+    0.1808
    ],
    "evals": 128,
    "category": "lead_brake"
@@ -380,13 +376,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.5466796875000001,
+   "dropout": 0.551953125,
    "noise_m": null,
-   "min_norm": 0.5137330323802768,
+   "min_norm": 0.6509984045580277,
    "min_z": [
-    0.0001,
-    0.5129,
-    0.0286
+    0.2457,
+    0.6022,
+    0.0284
    ],
    "evals": 128,
    "category": "merge"
@@ -397,13 +393,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.6099609375,
+   "dropout": 0.65390625,
    "noise_m": null,
-   "min_norm": 0.7560117676442809,
+   "min_norm": 0.7347069758255604,
    "min_z": [
-    0.0166,
-    0.7556,
-    0.0178
+    0.0192,
+    0.7342,
+    0.019
    ],
    "evals": 128,
    "category": "merge"
@@ -414,13 +410,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.66181640625,
+   "dropout": 0.68642578125,
    "noise_m": null,
-   "min_norm": 0.8161935855308634,
+   "min_norm": 0.8067414477111323,
    "min_z": [
-    0.1894,
-    0.7835,
-    0.1284
+    0.005,
+    0.8066,
+    0.0112
    ],
    "evals": 128,
    "category": "merge"
@@ -431,13 +427,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.67763671875,
+   "dropout": 0.6785156250000001,
    "noise_m": null,
-   "min_norm": 0.8543445470375653,
+   "min_norm": 0.8558413007503387,
    "min_z": [
-    0.0555,
-    0.8027,
-    0.2872
+    0.1139,
+    0.8446,
+    0.0786
    ],
    "evals": 128,
    "category": "merge"
@@ -484,23 +480,23 @@
   {
    "scenario": "syn-pedestrian_crossing-001027",
    "planner": "pdm",
-   "rho0": -0.30000000000000004,
+   "rho0": -0.10000000000000009,
    "passing": false,
    "category": "pedestrian_crossing"
   },
   {
    "scenario": "syn-pedestrian_crossing-001037",
    "planner": "pdm",
-   "rho0": 0.30000000000000004,
+   "rho0": 0.5,
    "passing": true,
    "latency_ms": null,
    "dropout": 0.309375,
-   "noise_m": 0.650390625,
-   "min_norm": 0.3279210223454105,
+   "noise_m": 0.9140625,
+   "min_norm": 0.3427153985890289,
    "min_z": [
-    0.2284,
-    0.001,
-    0.2353
+    0.2453,
+    0.2394,
+    0.0
    ],
    "evals": 128,
    "category": "pedestrian_crossing"
@@ -565,9 +561,13 @@
    "latency_ms": null,
    "dropout": null,
    "noise_m": null,
-   "min_norm": null,
-   "min_z": null,
-   "evals": 24,
+   "min_norm": 1.3676588895685846,
+   "min_z": [
+    0.9466,
+    0.1155,
+    0.9804
+   ],
+   "evals": 128,
    "category": "speed_limit_drop"
   },
   {
@@ -586,16 +586,16 @@
   {
    "scenario": "syn-stationary_obstacle-001003",
    "planner": "pdm",
-   "rho0": 0.8999999999999999,
+   "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.21357421875000002,
-   "noise_m": 1.107421875,
-   "min_norm": 0.19460735405055216,
+   "dropout": 0.33486328125000003,
+   "noise_m": 1.0927734375,
+   "min_norm": 0.3238453825921397,
    "min_z": [
-    0.0379,
-    0.1901,
-    0.0169
+    0.0088,
+    0.1504,
+    0.2867
    ],
    "evals": 128,
    "category": "stationary_obstacle"
@@ -606,13 +606,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.28388671875,
-   "noise_m": 1.828125,
-   "min_norm": 0.32373031597654167,
+   "dropout": 0.32783203125,
+   "noise_m": 1.8984375,
+   "min_norm": 0.3218231060811507,
    "min_z": [
-    0.0052,
-    0.3225,
-    0.0273
+    0.0057,
+    0.3203,
+    0.0311
    ],
    "evals": 128,
    "category": "stationary_obstacle"
@@ -623,13 +623,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.28388671875,
-   "noise_m": 1.4765625,
-   "min_norm": 0.3308214360279056,
+   "dropout": 0.263671875,
+   "noise_m": 1.4912109375,
+   "min_norm": 0.3165864925436138,
    "min_z": [
-    0.0296,
-    0.3074,
-    0.1188
+    0.0214,
+    0.3159,
+    0.0025
    ],
    "evals": 128,
    "category": "stationary_obstacle"
@@ -641,12 +641,12 @@
    "passing": true,
    "latency_ms": null,
    "dropout": 0.28388671875,
-   "noise_m": 1.7841796875,
-   "min_norm": 0.3099944498701508,
+   "noise_m": 1.8193359375,
+   "min_norm": 0.31779348157274073,
    "min_z": [
-    0.0366,
-    0.3064,
-    0.0299
+    0.0206,
+    0.317,
+    0.0084
    ],
    "evals": 128,
    "category": "stationary_obstacle"
@@ -658,7 +658,7 @@
    "passing": true,
    "latency_ms": null,
    "dropout": 0.4482421875,
-   "noise_m": 1.9775390625,
+   "noise_m": 1.9658203125,
    "min_norm": 0.4168974174289085,
    "min_z": [
     0.0028,
@@ -674,13 +674,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.5071289062500001,
+   "dropout": 0.5712890625,
    "noise_m": null,
-   "min_norm": 0.5388967865376435,
+   "min_norm": 0.6607112824168996,
    "min_z": [
-    0.0092,
-    0.5388,
-    0.0009
+    0.0589,
+    0.6538,
+    0.0747
    ],
    "evals": 128,
    "category": "stop_and_go"
@@ -691,13 +691,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.57392578125,
+   "dropout": 0.59765625,
    "noise_m": null,
-   "min_norm": 0.6848596438562914,
+   "min_norm": 0.6685319892996404,
    "min_z": [
-    0.0666,
-    0.6812,
-    0.0234
+    0.0035,
+    0.6658,
+    0.06
    ],
    "evals": 128,
    "category": "stop_and_go"
@@ -705,16 +705,16 @@
   {
    "scenario": "syn-stop_and_go-001024",
    "planner": "pdm",
-   "rho0": 1.2999999999999998,
+   "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.38935546875,
+   "dropout": 0.397265625,
    "noise_m": null,
-   "min_norm": 0.5040831216274679,
+   "min_norm": 0.44967272226303984,
    "min_z": [
-    0.0934,
-    0.4902,
-    0.0714
+    0.0596,
+    0.4457,
+    0.0055
    ],
    "evals": 128,
    "category": "stop_and_go"
@@ -725,13 +725,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.51064453125,
+   "dropout": 0.59765625,
    "noise_m": null,
-   "min_norm": 0.6239092523524009,
+   "min_norm": 0.6834854288564871,
    "min_z": [
-    0.2233,
-    0.5804,
-    0.0503
+    0.0034,
+    0.6832,
+    0.02
    ],
    "evals": 128,
    "category": "stop_and_go"
@@ -742,13 +742,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.558984375,
+   "dropout": 0.56513671875,
    "noise_m": null,
-   "min_norm": 0.6258508223220122,
+   "min_norm": 0.6532256786395407,
    "min_z": [
-    0.0068,
-    0.6252,
-    0.0288
+    0.0763,
+    0.6461,
+    0.0592
    ],
    "evals": 128,
    "category": "stop_and_go"
@@ -772,7 +772,7 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": null,
+   "dropout": 0.8525390625,
    "noise_m": null,
    "min_norm": null,
    "min_z": null,
@@ -785,13 +785,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.85517578125,
-   "noise_m": 2.42578125,
-   "min_norm": 0.496129863597965,
+   "dropout": 0.53876953125,
+   "noise_m": null,
+   "min_norm": 0.6553952650689601,
    "min_z": [
-    0.0239,
-    0.4102,
-    0.2781
+    0.0913,
+    0.6002,
+    0.2469
    ],
    "evals": 128,
    "category": "curved_road"
@@ -802,7 +802,7 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.8296875,
+   "dropout": 0.79453125,
    "noise_m": null,
    "min_norm": null,
    "min_z": null,
@@ -815,7 +815,7 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": null,
+   "dropout": 0.8542968750000001,
    "noise_m": null,
    "min_norm": null,
    "min_z": null,
@@ -838,18 +838,8 @@
   {
    "scenario": "syn-cut_in-001012",
    "planner": "learned",
-   "rho0": 2.5,
-   "passing": true,
-   "latency_ms": 169.921875,
-   "dropout": 0.2619140625,
-   "noise_m": null,
-   "min_norm": 0.21297202565615975,
-   "min_z": [
-    0.1651,
-    0.1339,
-    0.0138
-   ],
-   "evals": 128,
+   "rho0": -1.5,
+   "passing": false,
    "category": "cut_in"
   },
   {
@@ -862,8 +852,18 @@
   {
    "scenario": "syn-cut_in-001032",
    "planner": "learned",
-   "rho0": -1.5,
-   "passing": false,
+   "rho0": 2.5,
+   "passing": true,
+   "latency_ms": 559.5703125,
+   "dropout": null,
+   "noise_m": 2.126953125,
+   "min_norm": 0.49748164671610473,
+   "min_z": [
+    0.301,
+    0.2021,
+    0.3407
+   ],
+   "evals": 128,
    "category": "cut_in"
   },
   {
@@ -874,11 +874,11 @@
    "latency_ms": null,
    "dropout": null,
    "noise_m": null,
-   "min_norm": 0.6110286593645249,
+   "min_norm": 0.2654016939269277,
    "min_z": [
-    0.401,
-    0.1422,
-    0.4385
+    0.1672,
+    0.048,
+    0.2004
    ],
    "evals": 128,
    "category": "cut_in"
@@ -889,13 +889,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.49921875,
+   "dropout": null,
    "noise_m": null,
-   "min_norm": 0.600627515865208,
+   "min_norm": 1.1989369819209614,
    "min_z": [
-    0.0006,
-    0.5263,
-    0.2894
+    0.772,
+    0.8845,
+    0.2432
    ],
    "evals": 128,
    "category": "dense_traffic"
@@ -903,8 +903,18 @@
   {
    "scenario": "syn-dense_traffic-001018",
    "planner": "learned",
-   "rho0": -1.5,
-   "passing": false,
+   "rho0": 2.5,
+   "passing": true,
+   "latency_ms": 79.6875,
+   "dropout": 0.59853515625,
+   "noise_m": null,
+   "min_norm": 0.1914195503944918,
+   "min_z": [
+    0.1914,
+    0.0027,
+    0.0
+   ],
+   "evals": 128,
    "category": "dense_traffic"
   },
   {
@@ -925,14 +935,14 @@
    "planner": "learned",
    "rho0": 2.5,
    "passing": true,
-   "latency_ms": 590.0390625,
+   "latency_ms": null,
    "dropout": null,
-   "noise_m": null,
-   "min_norm": 0.19197508376879258,
+   "noise_m": 2.537109375,
+   "min_norm": 0.10827603289555629,
    "min_z": [
-    0.0929,
-    0.0031,
-    0.168
+    0.0294,
+    0.1042,
+    0.0002
    ],
    "evals": 128,
    "category": "dense_traffic"
@@ -953,16 +963,16 @@
   {
    "scenario": "syn-follow_lead-001000",
    "planner": "learned",
-   "rho0": 2.5,
+   "rho0": 0.10000000000000009,
    "passing": true,
    "latency_ms": null,
-   "dropout": null,
+   "dropout": 0.7734375,
    "noise_m": null,
-   "min_norm": 0.3477654294405065,
+   "min_norm": 0.019002023594094974,
    "min_z": [
-    0.0551,
-    0.3434,
-    0.0029
+    0.0045,
+    0.015,
+    0.0108
    ],
    "evals": 128,
    "category": "follow_lead"
@@ -973,13 +983,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.397265625,
-   "noise_m": 1.927734375,
-   "min_norm": 0.37662024069216316,
+   "dropout": 0.63544921875,
+   "noise_m": 2.5546875,
+   "min_norm": 0.7053811819540226,
    "min_z": [
-    0.0022,
-    0.291,
-    0.2391
+    0.0951,
+    0.5074,
+    0.4807
    ],
    "evals": 128,
    "category": "follow_lead"
@@ -987,8 +997,18 @@
   {
    "scenario": "syn-follow_lead-001020",
    "planner": "learned",
-   "rho0": -1.5,
-   "passing": false,
+   "rho0": 2.5,
+   "passing": true,
+   "latency_ms": null,
+   "dropout": 0.66357421875,
+   "noise_m": null,
+   "min_norm": 0.8082855221582858,
+   "min_z": [
+    0.1444,
+    0.7537,
+    0.2539
+   ],
+   "evals": 128,
    "category": "follow_lead"
   },
   {
@@ -997,13 +1017,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.6785156250000001,
+   "dropout": 0.81826171875,
    "noise_m": null,
-   "min_norm": 0.8354536070066538,
+   "min_norm": 0.8760390360163526,
    "min_z": [
-    0.3114,
-    0.4879,
-    0.6025
+    0.1035,
+    0.8183,
+    0.2952
    ],
    "evals": 128,
    "category": "follow_lead"
@@ -1014,7 +1034,7 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.8595703125,
+   "dropout": 0.86044921875,
    "noise_m": null,
    "min_norm": null,
    "min_z": null,
@@ -1024,16 +1044,16 @@
   {
    "scenario": "syn-lead_brake-001001",
    "planner": "learned",
-   "rho0": 1.1,
+   "rho0": 1.6,
    "passing": true,
-   "latency_ms": 290.0390625,
-   "dropout": 0.5712890625,
-   "noise_m": 1.7783203125,
-   "min_norm": 0.36495482497775444,
+   "latency_ms": 489.84375,
+   "dropout": 0.5686523437500001,
+   "noise_m": null,
+   "min_norm": 0.46581532153600974,
    "min_z": [
-    0.1455,
-    0.3344,
-    0.0151
+    0.3273,
+    0.32,
+    0.0866
    ],
    "evals": 128,
    "category": "lead_brake"
@@ -1041,73 +1061,103 @@
   {
    "scenario": "syn-lead_brake-001011",
    "planner": "learned",
-   "rho0": -1.5,
-   "passing": false,
-   "category": "lead_brake"
-  },
-  {
-   "scenario": "syn-lead_brake-001021",
-   "planner": "learned",
-   "rho0": -1.5,
-   "passing": false,
-   "category": "lead_brake"
-  },
-  {
-   "scenario": "syn-lead_brake-001031",
-   "planner": "learned",
-   "rho0": 0.7999999999999998,
+   "rho0": 2.1,
    "passing": true,
-   "latency_ms": 89.6484375,
-   "dropout": 0.31728515625000003,
+   "latency_ms": null,
+   "dropout": 0.16962890625000002,
    "noise_m": null,
-   "min_norm": 0.16532882217048997,
+   "min_norm": 0.21034571391044354,
    "min_z": [
-    0.1447,
-    0.0431,
-    0.0674
+    0.0651,
+    0.2,
+    0.0016
    ],
    "evals": 128,
    "category": "lead_brake"
   },
   {
-   "scenario": "syn-lead_brake-001041",
+   "scenario": "syn-lead_brake-001021",
+   "planner": "learned",
+   "rho0": 0.3999999999999999,
+   "passing": true,
+   "latency_ms": 89.6484375,
+   "dropout": 0.60732421875,
+   "noise_m": 0.826171875,
+   "min_norm": 0.16318546909860054,
+   "min_z": [
+    0.1622,
+    0.0007,
+    0.018
+   ],
+   "evals": 128,
+   "category": "lead_brake"
+  },
+  {
+   "scenario": "syn-lead_brake-001031",
    "planner": "learned",
    "rho0": -1.5,
+   "passing": false,
+   "category": "lead_brake"
+  },
+  {
+   "scenario": "syn-lead_brake-001041",
+   "planner": "learned",
+   "rho0": -0.10000000000000009,
    "passing": false,
    "category": "lead_brake"
   },
   {
    "scenario": "syn-merge-001006",
    "planner": "learned",
-   "rho0": -1.5,
-   "passing": false,
+   "rho0": 2.5,
+   "passing": true,
+   "latency_ms": null,
+   "dropout": 0.62666015625,
+   "noise_m": null,
+   "min_norm": 0.5248092936076123,
+   "min_z": [
+    0.0052,
+    0.5232,
+    0.0401
+   ],
+   "evals": 128,
    "category": "merge"
   },
   {
    "scenario": "syn-merge-001016",
    "planner": "learned",
-   "rho0": -1.5,
-   "passing": false,
+   "rho0": 2.5,
+   "passing": true,
+   "latency_ms": null,
+   "dropout": 0.7400390625000001,
+   "noise_m": null,
+   "min_norm": null,
+   "min_z": null,
+   "evals": 8,
    "category": "merge"
   },
   {
    "scenario": "syn-merge-001026",
    "planner": "learned",
-   "rho0": -1.5,
-   "passing": false,
+   "rho0": 2.5,
+   "passing": true,
+   "latency_ms": null,
+   "dropout": 0.805078125,
+   "noise_m": null,
+   "min_norm": 0.8935916500973908,
+   "min_z": [
+    0.004,
+    0.8934,
+    0.0189
+   ],
+   "evals": 128,
    "category": "merge"
   },
   {
    "scenario": "syn-merge-001036",
    "planner": "learned",
-   "rho0": 1.7999999999999998,
-   "passing": true,
-   "latency_ms": null,
-   "dropout": null,
-   "noise_m": null,
-   "min_norm": null,
-   "min_z": null,
-   "evals": 8,
+   "rho0": -1.5,
+   "passing": false,
    "category": "merge"
   },
   {
@@ -1152,22 +1202,48 @@
   {
    "scenario": "syn-pedestrian_crossing-001027",
    "planner": "learned",
-   "rho0": -1.5,
-   "passing": false,
+   "rho0": 0.0,
+   "passing": true,
+   "latency_ms": null,
+   "dropout": 0.027246093750000002,
+   "noise_m": 2.8681640625,
+   "min_norm": 0.036908957231013916,
+   "min_z": [
+    0.0216,
+    0.0299,
+    0.0001
+   ],
+   "evals": 128,
    "category": "pedestrian_crossing"
   },
   {
    "scenario": "syn-pedestrian_crossing-001037",
    "planner": "learned",
-   "rho0": -1.5,
-   "passing": false,
+   "rho0": 2.5,
+   "passing": true,
+   "latency_ms": null,
+   "dropout": 0.551953125,
+   "noise_m": null,
+   "min_norm": 0.685307207853491,
+   "min_z": [
+    0.0086,
+    0.6777,
+    0.1014
+   ],
+   "evals": 128,
    "category": "pedestrian_crossing"
   },
   {
    "scenario": "syn-pedestrian_crossing-001047",
    "planner": "learned",
-   "rho0": -0.5,
-   "passing": false,
+   "rho0": 2.5,
+   "passing": true,
+   "latency_ms": null,
+   "dropout": null,
+   "noise_m": null,
+   "min_norm": null,
+   "min_z": null,
+   "evals": 8,
    "category": "pedestrian_crossing"
   },
   {
@@ -1203,7 +1279,7 @@
    "passing": true,
    "latency_ms": null,
    "dropout": null,
-   "noise_m": 2.9443359375,
+   "noise_m": null,
    "min_norm": null,
    "min_z": null,
    "evals": 8,
@@ -1225,7 +1301,7 @@
   {
    "scenario": "syn-speed_limit_drop-001049",
    "planner": "learned",
-   "rho0": 0.6000000000000001,
+   "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
    "dropout": null,
@@ -1238,18 +1314,8 @@
   {
    "scenario": "syn-stationary_obstacle-001003",
    "planner": "learned",
-   "rho0": 2.2,
-   "passing": true,
-   "latency_ms": 269.53125,
-   "dropout": 0.15644531250000002,
-   "noise_m": null,
-   "min_norm": 0.16898095636175353,
-   "min_z": [
-    0.0032,
-    0.1656,
-    0.0335
-   ],
-   "evals": 128,
+   "rho0": -1.5,
+   "passing": false,
    "category": "stationary_obstacle"
   },
   {
@@ -1258,15 +1324,11 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": null,
+   "dropout": 0.65302734375,
    "noise_m": null,
-   "min_norm": 1.1797950480103316,
-   "min_z": [
-    0.0124,
-    0.7655,
-    0.8977
-   ],
-   "evals": 128,
+   "min_norm": null,
+   "min_z": null,
+   "evals": 8,
    "category": "stationary_obstacle"
   },
   {
@@ -1289,10 +1351,14 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": null,
+   "dropout": 0.4482421875,
    "noise_m": null,
-   "min_norm": null,
-   "min_z": null,
+   "min_norm": 0.7248594671415081,
+   "min_z": [
+    0.0467,
+    0.6935,
+    0.2058
+   ],
    "evals": 128,
    "category": "stationary_obstacle"
   },
@@ -1302,13 +1368,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.59765625,
+   "dropout": 0.6477539062500001,
    "noise_m": null,
-   "min_norm": 0.6394812116484221,
+   "min_norm": 0.7270445516701197,
    "min_z": [
-    0.0301,
-    0.6327,
-    0.088
+    0.0455,
+    0.7255,
+    0.0124
    ],
    "evals": 128,
    "category": "stop_and_go"
@@ -1319,13 +1385,13 @@
    "rho0": 2.5,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.5677734375,
+   "dropout": 0.80068359375,
    "noise_m": null,
-   "min_norm": 0.6477194297714767,
+   "min_norm": 0.7090547985989061,
    "min_z": [
-    0.0229,
-    0.6437,
-    0.0684
+    0.0895,
+    0.5959,
+    0.3737
    ],
    "evals": 128,
    "category": "stop_and_go"
@@ -1333,30 +1399,50 @@
   {
    "scenario": "syn-stop_and_go-001024",
    "planner": "learned",
-   "rho0": -1.5,
-   "passing": false,
+   "rho0": 2.5,
+   "passing": true,
+   "latency_ms": null,
+   "dropout": 0.6029296875,
+   "noise_m": 2.6923828125,
+   "min_norm": 0.6826202292718505,
+   "min_z": [
+    0.088,
+    0.6616,
+    0.1434
+   ],
+   "evals": 128,
    "category": "stop_and_go"
   },
   {
    "scenario": "syn-stop_and_go-001034",
    "planner": "learned",
-   "rho0": -1.5,
-   "passing": false,
+   "rho0": 1.6,
+   "passing": true,
+   "latency_ms": null,
+   "dropout": 0.62666015625,
+   "noise_m": null,
+   "min_norm": 0.6273066245888055,
+   "min_z": [
+    0.0877,
+    0.6205,
+    0.0278
+   ],
+   "evals": 128,
    "category": "stop_and_go"
   },
   {
    "scenario": "syn-stop_and_go-001044",
    "planner": "learned",
-   "rho0": 2.5,
+   "rho0": 0.8999999999999999,
    "passing": true,
    "latency_ms": null,
-   "dropout": 0.45966796875,
-   "noise_m": 2.5224609375,
-   "min_norm": 0.6063332828622142,
+   "dropout": 0.6029296875,
+   "noise_m": 1.0224609375,
+   "min_norm": 0.6973513804986221,
    "min_z": [
-    0.0856,
-    0.5725,
-    0.1805
+    0.02,
+    0.6872,
+    0.1169
    ],
    "evals": 128,
    "category": "stop_and_go"

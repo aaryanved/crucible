@@ -61,10 +61,11 @@ demo: engine go venv py-schema
 # The public demo dataset: PDM vs its high-fidelity configuration under a
 # 0.1-core quota and a 30 ms budget, on converted nuPlan logs.
 demo-data: engine go
-	$(PY) bench/export_demo.py --docker --record --suite nuplan-200 \
+	$(PY) bench/export_demo.py --docker --record --suite nuplan-long \
 	  --a pdm --b "pdm:speeds=8,offsets=5,check_substeps=10,check_horizon=8" \
 	  --label-a "pdm" --label-b "pdm, high-fidelity search" \
 	  --run-args "--isolation process --cpu-cores 0.1 --budget-ms 30" \
+	  --top 10 --improved 3 \
 	  --title "More search, same compute budget"
 
 web:

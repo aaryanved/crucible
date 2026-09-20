@@ -1,10 +1,10 @@
 # Crucible
 
-![Crucible replay: two planners on the same nuPlan intersection, clock-synced, with per-call latency strips](docs/img/replay.gif)
+![Crucible replay: two planner versions driving the same logged nuPlan route side by side, clock-synced, with per-call latency strips beneath](docs/img/replay.gif)
 
 **Crucible tells you whether a planner change made driving better or worse under the compute it will actually get:** it runs the planner as a separate, CPU-limited process inside a deterministic driving simulation, enforces a real millisecond deadline on every decision, and compares two versions with paired statistics across thousands of scenarios.
 
-**Live demo: [crucible-psi-olive.vercel.app](https://crucible-psi-olive.vercel.app)**. It opens on a real comparison (the rule-based planner against its own high-fidelity configuration, both held to 0.1 of a core and a 30 ms budget on converted nuPlan logs). No login.
+**Live demo: [crucible-psi-olive.vercel.app](https://crucible-psi-olive.vercel.app)**. It opens on a real comparison — the rule-based planner against its own high-fidelity configuration, both held to 0.1 of a core and a 30 ms budget over fifty 90-second drives converted from nuPlan logs. Both cars drive the same route on one clock, from a chase camera, with each planning call's compute drawn underneath. No login.
 
 ## Architecture
 
@@ -58,13 +58,13 @@ choice is in [docs/decisions](docs/decisions).
 <!-- results -->
 | | |
 |---|---|
-| **The demo's finding** | Giving PDM a larger search (more proposals, finer collision checks) under the same 0.1-core, 30 ms budget makes it miss its deadline on almost every cycle; collisions go from 0.130 to 0.435 of scenarios (q = 0.0001), and the sequential test calls the regression after 7 scenarios. |
-| **Compute matters** | High-fidelity PDM at 0.1 core on nuPlan: collision rate 12.0% at a 100 ms budget, 24.0% at 30 ms, 46.5% at 10 ms. The fallback-braking miss policy cuts at-fault collisions to 0.0% at 20 ms and pays for it in progress. |
-| **Throughput** | 558× real time per core with PDM on synthetic scenarios, 198× on converted nuPlan logs; 3284× across 10 cores. |
+| **The demo's finding** | Giving PDM a larger search (more proposals, finer collision checks) under the same 0.1-core, 30 ms budget makes it miss its deadline on 0.726 of planning cycles over fifty 90-second drives, against 0.001 for the baseline. At-fault collisions go from 0.200 to 0.420 of drives (q = 0.0396) and progress from 0.643 to 0.511 (q = 0.0038); the sequential test calls the regression after 7 scenarios. |
+| **Compute matters** | High-fidelity PDM at 0.1 core on nuPlan: collision rate 5.5% at a 100 ms budget, 15.5% at 30 ms, 48.5% at 10 ms. The fallback-braking miss policy cuts at-fault collisions to 0.0% at 10 ms and pays for it in progress (0.727 to 0.097). |
+| **Throughput** | 530× real time per core with PDM on synthetic scenarios, 175× on converted nuPlan logs; 3078× across 10 cores. |
 | **Determinism** | 0 mismatches over 40,000 runs on 4 platforms (macOS/arm64, glibc and musl on arm64, musl on x86-64): one suite digest everywhere. |
-| **Compute in the loop** | Engine↔planner IPC p99 4 µs; deadline overshoot p99 0.987 ms; planners sandboxed with cgroup quotas or locked-down containers. |
-| **Scale** | 1,000 scenarios × 2 planner versions on 8 workers: p95 15.1 s cold, 0.7 s from cache. Report API p95 7.6 ms. Traces ≤ 247 KB. |
-| **Statistics** | An injected regression adding 2.5 points of collisions reaches 90% detection power at 500 scenarios; the SPRT makes the same call on 101 scenarios on average (80% fewer) with a 5% false-alarm rate under the null. |
+| **Compute in the loop** | Engine↔planner IPC p99 2 µs; deadline overshoot p99 0.747 ms; planners sandboxed with cgroup quotas or locked-down containers. |
+| **Scale** | 1,000 scenarios × 2 planner versions on 8 workers: p95 15.7 s cold, 1.2 s warm. Report API p95 4.4 ms. Traces ≤ 247 KB. |
+| **Statistics** | An injected regression adding 1.6 points of collisions reaches 80% detection power at 600 scenarios; the SPRT makes the same call on 98 scenarios on average (84% fewer) with a 5% false-alarm rate under the null. |
 <!-- /results -->
 
 Everything above is produced by scripts in `bench/` from a clean checkout; the
@@ -124,13 +124,14 @@ register it, and run it in-process, as a separate process
 
 ## Known limitations
 
-- **No traffic signals.** nuPlan logs carry traffic-light states, but the converter drops them and neither the agents nor the planners model signals. At signalised intersections the expert stops for reds the planners cannot see, which depresses progress ratios and can put PDM into cross traffic. Treat intersection categories on `nuplan-200` accordingly.
+- **Signals are given, not perceived.** Planners receive each signalled lane's state and stop line from the log ([ADR 0012](docs/decisions/0012-traffic-signals.md)); there is no signal perception or error model, and background agents follow their logged behaviour at signals rather than obeying the lights themselves.
+- **Long drives drift from the log.** Background vehicles are IDM/MOBIL bounded by their logged speed profiles; pedestrians, cyclists and objects replay their tracks and only pause for the ego. Over the 90 s `nuplan-long` drives the ego's timing diverges from the expert's, and logged traffic that was reacting to the real car does not react to the simulated one, so absolute collision rates there are higher than on the 15 s suite. Both sides of a comparison still face identical logs, so the paired deltas stay meaningful where absolute rates are pessimistic.
 - **Drivable area is the union of lane corridors.** Parking lots, pickup zones and other generic drivable polygons in the nuPlan map are not converted, so manoeuvres there count as off-road.
 - **Simple world model.** The ego is a kinematic bicycle with actuator rate limits, with no tyre or load-transfer dynamics. Agents are IDM/MOBIL bounded by their logged speed profile and lane-change intents, with no occlusion or perception model. Perception error exists only as the explicit falsification perturbations.
 - **At-fault classification is a geometric heuristic** (who hit whom, lateral approach rates). It does not reason about right of way.
 - **Sub-deadline latency is not modelled.** Any answer within budget takes effect at the next 10 ms tick; the budget is a contract, not a latency model ([ADR 0003](docs/decisions/0003-virtual-clock-and-latency-quantisation.md)).
 - **Determinism holds while planners meet their deadlines.** A call that lands on its deadline can go either way from run to run. That outcome is recorded with the run and replayable, but it is not reproducible from scratch on a different host. Cross-platform determinism is verified for the engine and PDM; the learned planner's ONNX kernels differ by CPU architecture, so its runs are reproducible per ISA only.
-- **The learned planner is a weak baseline.** It is a 200k-parameter MLP trained by imitation and DAgger. In closed loop it collides roughly three to four times as often as PDM (see experiment 2). It exists to exercise the ONNX path and to have a second planner with a different compute profile, not as a competitive planner.
+- **The learned planner is a weak baseline.** It is a 200k-parameter MLP trained by imitation and DAgger. In closed loop it collides in 15.0% of synthetic scenarios against PDM's 5.0%, and 38.5% of nuPlan scenarios against 5.5% (experiment 2). It exists to exercise the ONNX path and to have a second planner with a different compute profile — one whose inference is fast enough never to miss a deadline — not as a competitive planner.
 - **Data coverage.** nuPlan evaluation covers 200 scenarios from 10 Las Vegas mini-split logs, and training uses 10 other logs. Waymo Open Motion is not supported ([ADR 0005](docs/decisions/0005-synthetic-scenarios-and-dataset-access.md)). nuPlan is CC BY-NC-SA 4.0, so derived data is for non-commercial use.
 - **Measurement hosts.** Benchmarks ran on one 10-core Apple M4 laptop, with Linux measurements inside a Colima VM. Core scaling stops at 10 cores, not 16, and the x86-64 determinism row ran under emulation.
 - **Deployment.** The public page is a static, precomputed comparison. The live control plane and workers run from `deploy/compose.yml` but are not hosted, and R2 has only been exercised through MinIO's identical S3 API ([ADR 0010](docs/decisions/0010-deployment-shape.md)).

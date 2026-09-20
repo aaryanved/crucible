@@ -14,7 +14,7 @@ function Row({ s, rank, current, onPick }: { s: ScenarioRow; rank: number; curre
     <li>
       <button className="row" aria-current={current} onClick={onPick}>
         <span className="rank">{rank}</span>
-        <span className="sid">{s.scenario_id.replace(/^nup-|^syn-/, "")}</span>
+        <span className="sid">{s.scenario_id.replace(/^nup(90s)?-|^syn-/, "")}</span>
         <span className={`score ${s.score > 0 ? "up" : "down"}`}>{s.score > 0 ? "+" : ""}{s.score.toFixed(1)}</span>
         <span className="cat">{s.category.replaceAll("_", " ")}</span>
         {chips.length > 0 && <span className="chips">{chips.map(([t, k]) => <span key={t} className={`chip ${k}`}>{t}</span>)}</span>}

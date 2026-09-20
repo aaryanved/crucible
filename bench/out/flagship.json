@@ -1,13 +1,13 @@
 {
  "title": "More search, same compute budget",
- "suite": "nuplan-200",
+ "suite": "nuplan-long",
  "planner_a": "pdm",
  "planner_b": "pdm, high-fidelity search",
  "spec_a": "pdm",
  "spec_b": "pdm:speeds=8,offsets=5,check_substeps=10,check_horizon=8",
  "run_args": "--isolation process --cpu-cores 0.1 --budget-ms 30",
- "generated_at": "2026-09-19 16:46 UTC",
- "n_pairs": 200,
+ "generated_at": "2026-09-20 01:22 UTC",
+ "n_pairs": 50,
  "verdict": "regressed",
  "resamples": 10000,
  "fdr": 0.05,
@@ -15,130 +15,143 @@
   {
    "name": "collision",
    "worse_when_higher": true,
-   "mean_a": 0.13,
-   "mean_b": 0.435,
-   "delta": 0.305,
-   "ci_low": 0.23,
-   "ci_high": 0.38012499999999816,
-   "p_value": 9.999000099990002e-05,
-   "q_value": 0.00011110000111100001,
-   "significant": true,
-   "verdict": "regressed"
+   "mean_a": 0.46,
+   "mean_b": 0.58,
+   "delta": 0.12,
+   "ci_low": -0.08,
+   "ci_high": 0.3,
+   "p_value": 0.20627937206279373,
+   "q_value": 0.22690730926907313,
+   "significant": false,
+   "verdict": "no_change"
   },
   {
    "name": "at_fault_collision",
    "worse_when_higher": true,
-   "mean_a": 0.12,
-   "mean_b": 0.4,
-   "delta": 0.28,
-   "ci_low": 0.205,
-   "ci_high": 0.36,
-   "p_value": 9.999000099990002e-05,
-   "q_value": 0.00011110000111100001,
+   "mean_a": 0.2,
+   "mean_b": 0.42,
+   "delta": 0.22,
+   "ci_low": 0.04,
+   "ci_high": 0.4,
+   "p_value": 0.025197480251974803,
+   "q_value": 0.03959604039596041,
    "significant": true,
    "verdict": "regressed"
   },
   {
    "name": "ttc_violation",
    "worse_when_higher": true,
-   "mean_a": 0.16,
-   "mean_b": 0.455,
-   "delta": 0.295,
-   "ci_low": 0.215,
-   "ci_high": 0.375,
-   "p_value": 9.999000099990002e-05,
-   "q_value": 0.00011110000111100001,
+   "mean_a": 0.38,
+   "mean_b": 0.6,
+   "delta": 0.22,
+   "ci_low": 0.04,
+   "ci_high": 0.4,
+   "p_value": 0.023997600239976002,
+   "q_value": 0.03959604039596041,
    "significant": true,
    "verdict": "regressed"
   },
   {
    "name": "min_ttc_s",
    "worse_when_higher": false,
-   "mean_a": 2.8754999999999997,
-   "mean_b": 2.0815,
-   "delta": -0.794,
-   "ci_low": -1.0775,
-   "ci_high": -0.5159875000000002,
-   "p_value": 9.999000099990002e-05,
-   "q_value": 0.00011110000111100001,
-   "significant": true,
-   "verdict": "regressed"
+   "mean_a": 1.742,
+   "mean_b": 1.368,
+   "delta": -0.374,
+   "ci_low": -0.884,
+   "ci_high": 0.14800000000000002,
+   "p_value": 0.15178482151784822,
+   "q_value": 0.18551478185514783,
+   "significant": false,
+   "verdict": "no_change"
   },
   {
    "name": "drivable_violation",
    "worse_when_higher": true,
-   "mean_a": 0.029236660000000005,
-   "mean_b": 0.177136645,
-   "delta": 0.147899985,
-   "ci_low": 0.111636155125,
-   "ci_high": 0.18608780712499995,
-   "p_value": 9.999000099990002e-05,
-   "q_value": 0.00011110000111100001,
+   "mean_a": 0.08910224,
+   "mean_b": 0.22893779999999997,
+   "delta": 0.13983556000000003,
+   "ci_low": 0.05007076449999999,
+   "ci_high": 0.23438078399999987,
+   "p_value": 0.0024997500249975004,
+   "q_value": 0.005499450054994501,
    "significant": true,
    "verdict": "regressed"
   },
   {
+   "name": "red_light_violation",
+   "worse_when_higher": true,
+   "mean_a": 0.04,
+   "mean_b": 0.04,
+   "delta": 0.0,
+   "ci_low": -0.06,
+   "ci_high": 0.06,
+   "p_value": 1.0,
+   "q_value": 1.0,
+   "significant": false,
+   "verdict": "no_change"
+  },
+  {
    "name": "progress_ratio",
    "worse_when_higher": false,
-   "mean_a": 0.82538717,
-   "mean_b": 0.7506373199999998,
-   "delta": -0.07474985,
-   "ci_low": -0.11689455612500002,
-   "ci_high": -0.034715239875000026,
-   "p_value": 0.0006999300069993001,
-   "q_value": 0.0006999300069993001,
+   "mean_a": 0.64308456,
+   "mean_b": 0.5108151000000001,
+   "delta": -0.13226946,
+   "ci_low": -0.21290023300000002,
+   "ci_high": -0.059084327500000006,
+   "p_value": 0.0013998600139986002,
+   "q_value": 0.0038496150384961505,
    "significant": true,
    "verdict": "regressed"
   },
   {
    "name": "comfort_violation",
    "worse_when_higher": true,
-   "mean_a": 0.07285185500000001,
-   "mean_b": 0.012981965,
-   "delta": -0.059869889999999995,
-   "ci_low": -0.070186879,
-   "ci_high": -0.04998312800000001,
+   "mean_a": 0.05655736,
+   "mean_b": 0.027907539999999998,
+   "delta": -0.028649820000000003,
+   "ci_low": -0.037106431999999995,
+   "ci_high": -0.020557730500000003,
    "p_value": 9.999000099990002e-05,
-   "q_value": 0.00011110000111100001,
+   "q_value": 0.00036663000366630007,
    "significant": true,
    "verdict": "improved"
   },
   {
    "name": "speeding",
    "worse_when_higher": true,
-   "mean_a": 0.0063066749999999994,
-   "mean_b": 0.068839995,
-   "delta": 0.06253332,
-   "ci_low": 0.040666654875000006,
-   "ci_high": 0.087943755875,
-   "p_value": 9.999000099990002e-05,
-   "q_value": 0.00011110000111100001,
-   "significant": true,
-   "verdict": "regressed"
+   "mean_a": 0.00050222,
+   "mean_b": 0.00219778,
+   "delta": 0.00169556,
+   "ci_low": -1.7760999999999998e-05,
+   "ci_high": 0.0047333005,
+   "p_value": 0.12268773122687732,
+   "q_value": 0.16869563043695632,
+   "significant": false,
+   "verdict": "no_change"
   },
   {
    "name": "deadline_miss_rate",
    "worse_when_higher": true,
-   "mean_a": 0.002000045,
-   "mean_b": 0.9575666849999999,
-   "delta": 0.95556664,
-   "ci_low": 0.9427999741250002,
-   "ci_high": 0.966833295,
+   "mean_a": 0.0006443999999999999,
+   "mean_b": 0.7255555799999999,
+   "delta": 0.72491118,
+   "ci_low": 0.663732767,
+   "ci_high": 0.7832250775,
    "p_value": 9.999000099990002e-05,
-   "q_value": 0.00011110000111100001,
+   "q_value": 0.00036663000366630007,
    "significant": true,
    "verdict": "regressed"
   },
   {
    "name": "stale_decision_fraction",
    "worse_when_higher": true,
-   "mean_a": 0.00165661,
-   "mean_b": 0.950859995,
-   "delta": 0.949203385,
-   "ci_low": 0.9354534096249999,
-   "ci_high": 0.961340235875,
+   "mean_a": 0.00056446,
+   "mean_b": 0.71022664,
+   "delta": 0.70966218,
+   "ci_low": 0.6472399974999999,
+   "ci_high": 0.769275669,
    "p_value": 9.999000099990002e-05,
-   "q_value": 0.00011110000111100001,
+   "q_value": 0.00036663000366630007,
    "significant": true,
    "verdict": "regressed"
   }
@@ -152,54 +165,54 @@
  },
  "worst": [
   {
-   "scenario_id": "nup-20210608143524-02300",
+   "scenario_id": "nup90s-20210614183341-01200",
    "category": "traversing_pickup_dropoff",
-   "score": 77.832055
+   "score": 70.91420999999998
   },
   {
-   "scenario_id": "nup-20210609172318-01400",
-   "category": "near_pedestrian_on_crosswalk",
-   "score": 77.29786
-  },
-  {
-   "scenario_id": "nup-20210512233644-01900",
+   "scenario_id": "nup90s-20210608143524-02400",
    "category": "traversing_pickup_dropoff",
-   "score": 75.897315
+   "score": 69.297825
   },
   {
-   "scenario_id": "nup-20210512233644-03200",
-   "category": "traversing_intersection",
-   "score": 75.39739
-  },
-  {
-   "scenario_id": "nup-20210603120206-03600",
+   "scenario_id": "nup90s-20210512233644-01800",
    "category": "traversing_pickup_dropoff",
-   "score": 73.37978
+   "score": 65.59316
   },
   {
-   "scenario_id": "nup-20210608143524-02200",
+   "scenario_id": "nup90s-20210628150202-02400",
    "category": "traversing_pickup_dropoff",
-   "score": 73.22411500000001
+   "score": 56.89774
   },
   {
-   "scenario_id": "nup-20210603120206-03000",
-   "category": "near_high_speed_vehicle",
-   "score": 72.862425
-  },
-  {
-   "scenario_id": "nup-20210609172318-00800",
+   "scenario_id": "nup90s-20210512233644-03000",
    "category": "traversing_traffic_light_intersection",
-   "score": 72.26887
+   "score": 55.78515
   },
   {
-   "scenario_id": "nup-20210609172318-00000",
-   "category": "near_barrier_on_driveable",
-   "score": 72.2136
+   "scenario_id": "nup90s-20210608143524-03000",
+   "category": "traversing_intersection",
+   "score": 55.060480000000005
   },
   {
-   "scenario_id": "nup-20210614183341-00800",
-   "category": "near_long_vehicle",
-   "score": 69.72155500000001
+   "scenario_id": "nup90s-20210609172318-00600",
+   "category": "traversing_traffic_light_intersection",
+   "score": 52.139565000000005
+  },
+  {
+   "scenario_id": "nup90s-20210603120206-00600",
+   "category": "traversing_traffic_light_intersection",
+   "score": 51.720974999999996
+  },
+  {
+   "scenario_id": "nup90s-20210603120206-00000",
+   "category": "traversing_intersection",
+   "score": 48.78747
+  },
+  {
+   "scenario_id": "nup90s-20210614183341-00600",
+   "category": "traversing_pickup_dropoff",
+   "score": 48.434495
   }
  ]
 }
