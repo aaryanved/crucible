@@ -58,15 +58,22 @@ demo: engine go venv py-schema
 	  print(format_report(json.load(open('../web/public/data/flagship.json'))))"
 	cd web && npm ci && npm run build && npx vite preview --port 4173
 
-# The public demo dataset: PDM vs its high-fidelity configuration under a
-# 0.1-core quota and a 30 ms budget, on converted nuPlan logs.
+# The public demo dataset: PDM against its high-fidelity configuration under
+# a 0.1-core quota and a 30 ms budget. Two comparisons are published — fifty
+# 90 s drives to watch, and 200 short scenarios for the statistics.
 demo-data: engine go
-	$(PY) bench/export_demo.py --docker --record --suite nuplan-long \
+	$(PY) bench/export_demo.py --docker --record --suite nuplan-long --id flagship \
 	  --a pdm --b "pdm:speeds=8,offsets=5,check_substeps=10,check_horizon=8" \
 	  --label-a "pdm" --label-b "pdm, high-fidelity search" \
 	  --run-args "--isolation process --cpu-cores 0.1 --budget-ms 30" \
 	  --top 10 --improved 3 \
-	  --title "More search, same compute budget"
+	  --title "More search, same compute budget, on 90-second drives"
+	$(PY) bench/export_demo.py --docker --record --suite nuplan-200 --id short \
+	  --a pdm --b "pdm:speeds=8,offsets=5,check_substeps=10,check_horizon=8" \
+	  --label-a "pdm" --label-b "pdm, high-fidelity search" \
+	  --run-args "--isolation process --cpu-cores 0.1 --budget-ms 30" \
+	  --top 16 --improved 4 \
+	  --title "The same regression over 200 short scenarios"
 
 web:
 	cd web && npm ci && npm run build

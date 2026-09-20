@@ -8,7 +8,7 @@
   {
    "platform": "darwin-arm64 (native, clang, system libm)",
    "mismatches": 0,
-   "seconds": 79.31368304201169,
+   "seconds": 79.5209728339978,
    "scenarios": 1000,
    "runs": 10000,
    "digest": "3d156f52d9a3c01c",
@@ -17,7 +17,7 @@
   {
    "platform": "linux-arm64 crucible-engine:debian (gcc, glibc)",
    "mismatches": 0,
-   "seconds": 79.50712987501174,
+   "seconds": 78.31139995800913,
    "scenarios": 1000,
    "runs": 10000,
    "digest": "3d156f52d9a3c01c",
@@ -26,7 +26,7 @@
   {
    "platform": "linux-arm64 crucible-engine:alpine (gcc, musl)",
    "mismatches": 0,
-   "seconds": 84.45168833399657,
+   "seconds": 78.1267190000217,
    "scenarios": 1000,
    "runs": 10000,
    "digest": "3d156f52d9a3c01c",
@@ -35,7 +35,7 @@
   {
    "platform": "linux-amd64 crucible-engine:alpine-amd64 (gcc, musl)",
    "mismatches": 0,
-   "seconds": 1716.7707552920037,
+   "seconds": 1716.2295923749916,
    "scenarios": 1000,
    "runs": 10000,
    "digest": "3d156f52d9a3c01c",

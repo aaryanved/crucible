@@ -58,12 +58,12 @@ choice is in [docs/decisions](docs/decisions).
 <!-- results -->
 | | |
 |---|---|
-| **The demo's finding** | Giving PDM a larger search (more proposals, finer collision checks) under the same 0.1-core, 30 ms budget makes it miss its deadline on 0.726 of planning cycles over fifty 90-second drives, against 0.001 for the baseline. At-fault collisions go from 0.200 to 0.420 of drives (q = 0.0396) and progress from 0.643 to 0.511 (q = 0.0038); the sequential test calls the regression after 7 scenarios. |
-| **Compute matters** | High-fidelity PDM at 0.1 core on nuPlan: collision rate 5.5% at a 100 ms budget, 15.5% at 30 ms, 48.5% at 10 ms. The fallback-braking miss policy cuts at-fault collisions to 0.0% at 10 ms and pays for it in progress (0.727 to 0.097). |
-| **Throughput** | 530× real time per core with PDM on synthetic scenarios, 175× on converted nuPlan logs; 3078× across 10 cores. |
+| **The demo's finding** | Giving PDM a larger search (more proposals, finer collision checks) under the same 0.1-core, 30 ms budget makes it miss 0.686 of its planning cycles over fifty 90-second drives, against 0.000 for the baseline. Collisions go from 0.460 to 0.780 of drives and at-fault collisions from 0.180 to 0.600 (q = 0.0002); over 200 short scenarios the same change takes collisions from 0.055 to 0.330. The sequential test calls it after 7 scenarios. |
+| **Compute matters** | High-fidelity PDM at 0.1 core on nuPlan: collision rate 6.0% at a 100 ms budget, 39.5% at 30 ms, 48.5% at 10 ms. The fallback-braking miss policy cuts at-fault collisions to 0.0% at 10 ms and pays for it in progress (0.724 to 0.096). |
+| **Throughput** | 501× real time per core with PDM on synthetic scenarios, 166× on converted nuPlan logs; 1904× across 10 cores. |
 | **Determinism** | 0 mismatches over 40,000 runs on 4 platforms (macOS/arm64, glibc and musl on arm64, musl on x86-64): one suite digest everywhere. |
-| **Compute in the loop** | Engine↔planner IPC p99 2 µs; deadline overshoot p99 0.747 ms; planners sandboxed with cgroup quotas or locked-down containers. |
-| **Scale** | 1,000 scenarios × 2 planner versions on 8 workers: p95 15.7 s cold, 1.2 s warm. Report API p95 4.4 ms. Traces ≤ 247 KB. |
+| **Compute in the loop** | Engine↔planner IPC p99 2 µs; deadline overshoot p99 1.037 ms; planners sandboxed with cgroup quotas or locked-down containers. |
+| **Scale** | 1,000 scenarios × 2 planner versions on 8 workers: p95 21.3 s cold, 0.6 s warm. Report API p95 5.8 ms. Traces ≤ 249 KB. |
 | **Statistics** | An injected regression adding 1.6 points of collisions reaches 80% detection power at 600 scenarios; the SPRT makes the same call on 98 scenarios on average (84% fewer) with a 5% false-alarm rate under the null. |
 <!-- /results -->
 
@@ -131,7 +131,7 @@ register it, and run it in-process, as a separate process
 - **At-fault classification is a geometric heuristic** (who hit whom, lateral approach rates). It does not reason about right of way.
 - **Sub-deadline latency is not modelled.** Any answer within budget takes effect at the next 10 ms tick; the budget is a contract, not a latency model ([ADR 0003](docs/decisions/0003-virtual-clock-and-latency-quantisation.md)).
 - **Determinism holds while planners meet their deadlines.** A call that lands on its deadline can go either way from run to run. That outcome is recorded with the run and replayable, but it is not reproducible from scratch on a different host. Cross-platform determinism is verified for the engine and PDM; the learned planner's ONNX kernels differ by CPU architecture, so its runs are reproducible per ISA only.
-- **The learned planner is a weak baseline.** It is a 200k-parameter MLP trained by imitation and DAgger. In closed loop it collides in 15.0% of synthetic scenarios against PDM's 5.0%, and 38.5% of nuPlan scenarios against 5.5% (experiment 2). It exists to exercise the ONNX path and to have a second planner with a different compute profile — one whose inference is fast enough never to miss a deadline — not as a competitive planner.
+- **The learned planner is a weak baseline.** It is a 200k-parameter MLP trained by imitation and DAgger. In closed loop it collides in 16.0% of synthetic scenarios against PDM's 5.0%, and 38.0% of nuPlan scenarios against 6.0% (experiment 2). It exists to exercise the ONNX path and to have a second planner with a different compute profile — one whose inference is fast enough never to miss a deadline — not as a competitive planner.
 - **Data coverage.** nuPlan evaluation covers 200 scenarios from 10 Las Vegas mini-split logs, and training uses 10 other logs. Waymo Open Motion is not supported ([ADR 0005](docs/decisions/0005-synthetic-scenarios-and-dataset-access.md)). nuPlan is CC BY-NC-SA 4.0, so derived data is for non-commercial use.
 - **Measurement hosts.** Benchmarks ran on one 10-core Apple M4 laptop, with Linux measurements inside a Colima VM. Core scaling stops at 10 cores, not 16, and the x86-64 determinism row ran under emulation.
 - **Deployment.** The public page is a static, precomputed comparison. The live control plane and workers run from `deploy/compose.yml` but are not hosted, and R2 has only been exercised through MinIO's identical S3 API ([ADR 0010](docs/decisions/0010-deployment-shape.md)).
