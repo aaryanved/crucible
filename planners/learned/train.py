@@ -48,6 +48,7 @@ def main() -> None:
     ap.add_argument("--data", action="append", required=True)
     ap.add_argument("--out", default="planners/learned/model")
     ap.add_argument("--epochs", type=int, default=60)
+    ap.add_argument("--width", type=int, default=256)
     ap.add_argument("--seed", type=int, default=7)
     args = ap.parse_args()
     torch.manual_seed(args.seed)
@@ -66,7 +67,7 @@ def main() -> None:
     xv, yv = torch.from_numpy(x[val]), torch.from_numpy(y[val])
     print(f"{len(xt)} train / {len(xv)} val samples, {x.shape[1]} features")
 
-    model = Planner(x.shape[1], y.shape[1])
+    model = Planner(x.shape[1], y.shape[1], width=args.width)
     opt = torch.optim.AdamW(model.parameters(), lr=1e-3, weight_decay=1e-4)
     sched = torch.optim.lr_scheduler.CosineAnnealingLR(opt, T_max=args.epochs)
     # Later waypoints matter less for the next control cycle.
@@ -98,7 +99,7 @@ def main() -> None:
                       output_names=["waypoints"], opset_version=17, dynamo=False)
     meta = {"train_samples": len(xt), "val_samples": len(xv), "features": int(x.shape[1]), "epochs": args.epochs,
             "val_ade_m": ade, "val_fde_8s_m": fde, "train_seconds": time.time() - t0, "seed": args.seed,
-            "data": [os.path.basename(p) for p in args.data],
+            "width": args.width, "data": [os.path.basename(p) for p in args.data],
             "params": sum(p.numel() for p in model.parameters())}
     with open(os.path.join(args.out, "training.json"), "w") as f:
         json.dump(meta, f, indent=1)

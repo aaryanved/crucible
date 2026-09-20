@@ -40,8 +40,15 @@ def suite(name: str) -> str:
     return os.path.join(SUITES, name)
 
 
+# Width and epochs were chosen by closed-loop driving on held-out training
+# suites, not by validation error: a wider net trained longer collides less
+# and covers more ground (see planners/learned/model/training.json).
+WIDTH, EPOCHS = 512, 120
+
+
 def train(data: list[str], out: str) -> None:
-    args = [PY, os.path.join(ROOT, "planners", "learned", "train.py"), "--epochs", "60", "--out", out]
+    args = [PY, os.path.join(ROOT, "planners", "learned", "train.py"), "--epochs", str(EPOCHS),
+            "--width", str(WIDTH), "--out", out]
     for d in data:
         args += ["--data", d]
     sh(*args)

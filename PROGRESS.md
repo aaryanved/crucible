@@ -36,12 +36,16 @@ All eight phases are complete. Live demo: https://crucible-psi-olive.vercel.app
    perturbations; CMA-ES falsification; all seven experiments plus
    performance targets in bench/RESULTS.md, rendered from bench/out by
    bench/make_results.py; README numbers checked by bench/check_readme.py.
-9. **Traffic signals, long drives, demo.** Signals as per-lane state
+9. **Traffic signals, drivable ground, long drives, demo.** Signals as per-lane state
    tracks with map stop lines (docs/decisions/0012), obeyed by both
    planners and scored by a red-light metric; 90 s nuPlan drives
    (`nuplan-long`, `make nuplan-long`) as the published comparison; the
    replay's default view is a chase camera over the drive, recorded for
-   the README by web/scripts/record.mjs.
+   the README by web/scripts/record.mjs. Packs carry the map's drivable
+   polygons beside the lane graph (docs/decisions/0013), so pickup zones
+   and car parks are ground rather than off-road. The demo publishes two
+   comparisons — the 90 s drives and the 200 short scenarios — switchable
+   in the app and listed by /api/comparisons against a live control plane.
 
 ## Fixed after the first full pass
 - PDM's leader gap added half a wheelbase instead of subtracting it, so it
@@ -53,6 +57,16 @@ All eight phases are complete. Live demo: https://crucible-psi-olive.vercel.app
   zero progress for a whole drive when the expert waited longer at a light.
 - Converter artefacts: tracks overlapping the logged ego, and parked cars
   appearing only once the logging car's sensors saw them.
+
+## Testing notes
+- Each of the four bugs found by watching drives has a test that fails
+  when the bug is put back: PDM's standoff, progress past a waiting
+  expert, pedestrians yielding, and route-preferring lane projection.
+- The pack writer (`write_scenario`) exists so scenarios can be built in
+  code for those tests; a round-trip test keeps it honest.
+- Converter geometry, the ego-overlap filter and parked-track persistence
+  are covered by pipelines/tests; CI runs them, pyflakes and the web
+  linter.
 
 ## Deliberately descoped (with decision records)
 - Waymo Open Motion converter: licence-gated data, nothing to validate
