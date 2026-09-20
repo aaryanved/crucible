@@ -4,7 +4,7 @@
 
 **Crucible tells you whether a planner change made driving better or worse under the compute it will actually get:** it runs the planner as a separate, CPU-limited process inside a deterministic driving simulation, enforces a real millisecond deadline on every decision, and compares two versions with paired statistics across thousands of scenarios.
 
-**Live demo: [crucible-psi-olive.vercel.app](https://crucible-psi-olive.vercel.app)**. It opens on a real comparison — the rule-based planner against its own high-fidelity configuration, both held to 0.1 of a core and a 30 ms budget over fifty 90-second drives converted from nuPlan logs. Both cars drive the same route on one clock, from a chase camera, with each planning call's compute drawn underneath. No login.
+**Live demo: [crucible.bhalla.info](https://crucible.bhalla.info)**. It opens on a real comparison — the rule-based planner against its own high-fidelity configuration, both held to 0.1 of a core and a 30 ms budget over fifty 90-second drives converted from nuPlan logs. Both cars drive the same route on one clock, from a chase camera, with each planning call's compute drawn underneath. No login.
 
 ## Architecture
 

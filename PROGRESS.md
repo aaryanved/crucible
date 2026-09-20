@@ -1,7 +1,7 @@
 # Progress
 
 ## Status
-All eight phases are complete. Live demo: https://crucible-psi-olive.vercel.app
+All nine phases are complete. Live demo: https://crucible.bhalla.info
 (static, precomputed flagship comparison; no login). Results: bench/RESULTS.md.
 
 ## Phase summary
