@@ -2,7 +2,7 @@ BUILD ?= build
 SIM := $(BUILD)/bin/crucible-sim
 PY := .venv/bin/python
 
-.PHONY: all engine go test venv py-schema synthetic-suites nuplan nuplan-long model demo demo-data web bench results
+.PHONY: all engine go test venv py-schema synthetic-suites nuplan nuplan-long model demo demo-data web deploy bench results
 
 all: engine go
 
@@ -77,6 +77,14 @@ demo-data: engine go
 
 web:
 	cd web && npm ci && npm run build
+
+# Publish web/dist to the Vercel project named by CRUCIBLE_VERCEL_PROJECT
+# (default: crucible). The build empties dist/, so the project link is made
+# again each time; without it Vercel would create a project called "dist".
+deploy: web
+	cd web/dist && rm -rf .vercel \
+	  && vercel link --yes --project $${CRUCIBLE_VERCEL_PROJECT:-crucible} \
+	  && vercel deploy --prod --yes
 
 bench:
 	$(PY) bench/throughput.py --suite synthetic-1000
