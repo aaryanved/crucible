@@ -32,10 +32,27 @@ All eight phases are complete. Live demo: https://crucible-psi-olive.vercel.app
    on one clock with ghost egos; per-call latency strips; metric table
    with CI bars; live compute-budget curve; SSE runs view for a live API.
 8. **Learned planner, falsification, benchmarks.** MLP planner
-   (BC + 4 DAgger rounds, PDM teacher) via ONNX Runtime C++; seeded
+   (BC + 6 DAgger rounds, PDM teacher) via ONNX Runtime C++; seeded
    perturbations; CMA-ES falsification; all seven experiments plus
    performance targets in bench/RESULTS.md, rendered from bench/out by
    bench/make_results.py; README numbers checked by bench/check_readme.py.
+9. **Traffic signals, long drives, demo.** Signals as per-lane state
+   tracks with map stop lines (docs/decisions/0012), obeyed by both
+   planners and scored by a red-light metric; 90 s nuPlan drives
+   (`nuplan-long`, `make nuplan-long`) as the published comparison; the
+   replay's default view is a chase camera over the drive, recorded for
+   the README by web/scripts/record.mjs.
+
+## Fixed after the first full pass
+- PDM's leader gap added half a wheelbase instead of subtracting it, so it
+  stopped 0.6 m inside stopped traffic: nuPlan collisions 13.5% -> 3.0%.
+- Stop lines sat at connector starts, several metres behind the painted
+  line, so a queued ego considered itself past a red and entered the
+  junction.
+- Progress projected onto the expert path within a 4 s window, reporting
+  zero progress for a whole drive when the expert waited longer at a light.
+- Converter artefacts: tracks overlapping the logged ego, and parked cars
+  appearing only once the logging car's sensors saw them.
 
 ## Deliberately descoped (with decision records)
 - Waymo Open Motion converter: licence-gated data, nothing to validate
@@ -54,7 +71,7 @@ All eight phases are complete. Live demo: https://crucible-psi-olive.vercel.app
   the web build and the README check.
 
 ## Decisions
-docs/decisions/0001-0011.
+docs/decisions/0001-0012.
 
 ## Environment notes
 - Toolchain via Homebrew: go, flatbuffers, postgresql@17, nats-server,
