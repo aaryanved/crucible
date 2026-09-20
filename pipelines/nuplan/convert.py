@@ -39,7 +39,7 @@ from pyproj import Transformer
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 sys.path.insert(0, os.path.join(HERE, "..", "fbgen"))
-from crucible.fb import Agent, EgoState, Lane, Map, Scenario, Signal, Vec2  # noqa: E402
+from crucible.fb import Agent, Area, EgoState, Lane, Map, Scenario, Signal, Vec2  # noqa: E402
 from crucible.fb import AgentState as FbAgentState  # noqa: E402
 
 WINDOW = 151            # samples, 15 s at 10 Hz (--seconds changes it)
@@ -88,6 +88,23 @@ def gpkg_points(blob: bytes) -> list[tuple[float, float]]:
     return [(vals[i * dims], vals[i * dims + 1]) for i in range(n)]
 
 
+def gpkg_polygon_ring(blob: bytes) -> list[tuple[float, float]]:
+    """Exterior ring of a GeoPackage POLYGON as (lon, lat), unclosed."""
+    flags = blob[3]
+    env = {0: 0, 1: 32, 2: 48, 3: 48, 4: 64}[(flags >> 1) & 7]
+    wkb = blob[8 + env:]
+    bo = "<" if wkb[0] == 1 else ">"
+    gtype = struct.unpack(bo + "I", wkb[1:5])[0]
+    if gtype in (6, 1006, 0x80000006):  # MULTIPOLYGON: take its first polygon
+        wkb = wkb[9:]
+        bo = "<" if wkb[0] == 1 else ">"
+        gtype = struct.unpack(bo + "I", wkb[1:5])[0]
+    dims = 3 if gtype in (1003, 0x80000003) else 2
+    n = struct.unpack(bo + "I", wkb[9:13])[0]
+    vals = struct.unpack(bo + "d" * (n * dims), wkb[13:13 + 8 * n * dims])
+    return [(vals[i * dims], vals[i * dims + 1]) for i in range(n - 1)]  # ring is closed: drop the repeat
+
+
 def gpkg_polygon_centroid(blob: bytes) -> tuple[float, float]:
     """Mean of the exterior ring's vertices of a GeoPackage POLYGON (lon, lat)."""
     flags = blob[3]
@@ -126,6 +143,19 @@ class NuplanMap:
         for fid, geom in con.execute("select fid, geom from stop_polygons"):
             lon, lat = gpkg_polygon_centroid(geom)
             stop_lines[int(fid)] = to_utm.transform(lon, lat)
+        # Ground that is drivable but not a lane: car parks, pickup zones and
+        # junction interiors. Without them, manoeuvres there count as
+        # off-road, which is most of what the logs do at a pickup point.
+        self.areas: list[tuple[int, np.ndarray]] = []
+        for kind, table in ((1, "carpark_areas"), (0, "generic_drivable_areas"), (2, "intersections")):
+            for (geom,) in con.execute(f"select geom from {table}"):
+                ring = gpkg_polygon_ring(geom)
+                if len(ring) < 3:
+                    continue
+                xs, ys = to_utm.transform([p[0] for p in ring], [p[1] for p in ring])
+                self.areas.append((kind, np.column_stack([xs, ys])))
+        self.area_bbox = np.array([[a[:, 0].min(), a[:, 1].min(), a[:, 0].max(), a[:, 1].max()]
+                                   for _, a in self.areas]) if self.areas else np.zeros((0, 4))
         # Where each signalled connector's stop line sits along it (metres).
         self.stop_s: dict[int, float] = {}
         for fid, exit_lane, entry_lane, limit, stops in con.execute(
@@ -144,6 +174,14 @@ class NuplanMap:
         # Coarse index: bounding boxes for cropping.
         self.bbox = np.array([[p[:, 0].min(), p[:, 1].min(), p[:, 0].max(), p[:, 1].max()]
                               for p in (self.paths[k] for k in self.keys)])
+
+    def crop_areas(self, xs: np.ndarray, ys: np.ndarray, radius: float) -> list[tuple[int, np.ndarray]]:
+        if not self.areas:
+            return []
+        x0, y0, x1, y1 = xs.min() - radius, ys.min() - radius, xs.max() + radius, ys.max() + radius
+        m = ((self.area_bbox[:, 2] >= x0) & (self.area_bbox[:, 0] <= x1)
+             & (self.area_bbox[:, 3] >= y0) & (self.area_bbox[:, 1] <= y1))
+        return [self.areas[i] for i in np.nonzero(m)[0]]
 
     def crop(self, xs: np.ndarray, ys: np.ndarray, radius: float) -> list[tuple[str, int]]:
         x0, y0, x1, y1 = xs.min() - radius, ys.min() - radius, xs.max() + radius, ys.max() + radius
@@ -256,7 +294,7 @@ def lane_neighbours(nmap: NuplanMap, keys, id_of):
     return left, right
 
 
-def build_pack(sid, category, seed, ego, agents, lanes, signals=()) -> bytes:
+def build_pack(sid, category, seed, ego, agents, lanes, signals=(), areas=()) -> bytes:
     b = flatbuffers.Builder(1 << 16)
 
     lane_offsets = []
@@ -278,12 +316,27 @@ def build_pack(sid, category, seed, ego, agents, lanes, signals=()) -> bytes:
         Lane.AddRightNeighbor(b, ln["right"])
         Lane.AddSuccessors(b, succ)
         lane_offsets.append(Lane.End(b))
+    area_offsets = []
+    for kind, ring in areas:
+        Area.StartBoundaryVector(b, len(ring))
+        for x, y in reversed(ring):
+            Vec2.CreateVec2(b, x, y)
+        boundary = b.EndVector()
+        Area.Start(b)
+        Area.AddBoundary(b, boundary)
+        Area.AddKind(b, kind)
+        area_offsets.append(Area.End(b))
+    Map.StartAreasVector(b, len(area_offsets))
+    for o in reversed(area_offsets):
+        b.PrependUOffsetTRelative(o)
+    areas_vec = b.EndVector()
     Map.StartLanesVector(b, len(lane_offsets))
     for o in reversed(lane_offsets):
         b.PrependUOffsetTRelative(o)
     lanes_vec = b.EndVector()
     Map.Start(b)
     Map.AddLanes(b, lanes_vec)
+    Map.AddAreas(b, areas_vec)
     map_off = Map.End(b)
 
     agent_offsets = []
@@ -383,6 +436,13 @@ def convert_window(nmap, con, tracks, frames, log_name, start, seed):
         lanes.append({"id": i, "pts": [(float(x - ox), float(y - oy)) for x, y in pts], "width": float(width),
                       "limit": float(limit), "left": left.get(i, -1), "right": right.get(i, -1), "succ": sorted(succ)})
 
+    # Drivable polygons near the drive, in the same local frame as the lanes.
+    areas = []
+    for kind, ring in nmap.crop_areas(ex, ey, 120.0):
+        pts = [(float(x - ox), float(y - oy)) for x, y in ring]
+        if len(pts) >= 3:
+            areas.append((kind, pts))
+
     ego_states = []
     for f in win:
         yaw = quat_yaw(*f[4:8])
@@ -445,7 +505,8 @@ def convert_window(nmap, con, tracks, frames, log_name, start, seed):
     signals = window_signals(con, tokens, id_of, nmap.stop_s)
     prefix = "nup" if WINDOW == 151 else f"nup{(WINDOW - 1) // 10}s"
     sid = f"{prefix}-{log_name[:19].replace('.', '')}-{start:05d}"
-    return sid, category, build_pack(sid, category, seed, {"states": ego_states, "route": route}, agents, lanes, signals)
+    return sid, category, build_pack(sid, category, seed, {"states": ego_states, "route": route}, agents, lanes,
+                                     signals, areas)
 
 
 def log_skip(db: str, location: str) -> None:

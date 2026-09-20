@@ -49,6 +49,9 @@ flowchart LR
    deterministic generator, and are stored and cached by the SHA-256 of
    their bytes. [ADR 0002](decisions/0002-flatbuffers-for-scenario-packs.md),
    [ADR 0005](decisions/0005-synthetic-scenarios-and-dataset-access.md).
+   Packs carry the lane graph and the drivable polygons beside it (car
+   parks, pickup zones, junction interiors;
+   [ADR 0013](decisions/0013-drivable-ground-beyond-lanes.md)).
    The nuPlan converter drops tracks that overlap the logged ego at the
    same instant (labelling artefacts) and extends tracks that never move
    while observed back to the start of the window, so a planner running

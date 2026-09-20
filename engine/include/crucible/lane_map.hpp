@@ -24,6 +24,14 @@ struct Lane {
   std::vector<int32_t> successors;
 };
 
+// A drivable polygon that is not a lane (car park, pickup zone, junction
+// interior). Stored as a closed ring with a bounding box for culling.
+struct Area {
+  std::vector<Vec2> pts;
+  uint8_t kind = 0;
+  double min_x = 0, min_y = 0, max_x = 0, max_y = 0;
+};
+
 struct Frenet {
   int32_t lane = -1;  // lane id
   double s = 0.0;     // arc length along centreline (may be <0 or >length)
@@ -35,9 +43,11 @@ struct Frenet {
 class LaneMap {
  public:
   void add_lane(Lane lane);
+  void add_area(Area area);
   void finalize(double cell_size = 4.0);
 
   const std::vector<Lane>& lanes() const { return lanes_; }
+  const std::vector<Area>& areas() const { return areas_; }
   const Lane* lane(int32_t id) const;
   int32_t lane_index(int32_t id) const;
 
@@ -78,6 +88,12 @@ class LaneMap {
     int32_t seg;
   };
   std::vector<Lane> lanes_;
+  std::vector<Area> areas_;
+  // Areas whose bounding box touches each grid cell, as cell_areas_ indexed
+  // by area_start_[cell] .. area_start_[cell + 1].
+  std::vector<uint32_t> area_start_;
+  std::vector<int32_t> cell_areas_;
+  bool point_in_area(const Area& a, double x, double y) const;
   std::vector<int32_t> id_to_idx_;  // dense over [0, max_id]
   double cell_ = 4.0;
   double min_x_ = 0, min_y_ = 0, max_x_ = 0, max_y_ = 0;

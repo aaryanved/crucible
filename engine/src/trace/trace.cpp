@@ -161,6 +161,31 @@ std::string map_json(const LaneMap& map) {
   return s;
 }
 
+// Drivable polygons that are not lanes, for the replay's ground plane.
+std::string areas_json(const LaneMap& map) {
+  std::string s = "[";
+  char tmp[96];
+  std::vector<char> keep;
+  bool first_area = true;
+  for (const Area& a : map.areas()) {
+    if (!first_area) s += ',';
+    first_area = false;
+    std::snprintf(tmp, sizeof tmp, "{\"kind\":%d,\"pts\":[", static_cast<int>(a.kind));
+    s += tmp;
+    simplify(a.pts, 0.15, keep);
+    bool first = true;
+    for (size_t i = 0; i < a.pts.size(); ++i) {
+      if (!keep[i]) continue;
+      std::snprintf(tmp, sizeof tmp, "%s[%.2f,%.2f]", first ? "" : ",", a.pts[i].x, a.pts[i].y);
+      s += tmp;
+      first = false;
+    }
+    s += "]}";
+  }
+  s += ']';
+  return s;
+}
+
 std::vector<uint8_t> zstd_compress(const std::vector<uint8_t>& raw, int level) {
   std::vector<uint8_t> out(ZSTD_compressBound(raw.size()));
   const size_t n = ZSTD_compress(out.data(), out.size(), raw.data(), raw.size(), level);

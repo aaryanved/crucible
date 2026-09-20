@@ -33,7 +33,16 @@ std::vector<uint8_t> write_scenario(const Scenario& sc) {
     lanes.push_back(fb::CreateLane(fbb, l.id, centerline, l.width, l.speed_limit, l.left, l.right, succ));
   }
   const auto lanes_vec = fbb.CreateVector(lanes);
-  const auto map = fb::CreateMap(fbb, lanes_vec);
+  std::vector<flatbuffers::Offset<fb::Area>> areas;
+  for (const Area& a : sc.map.areas()) {
+    std::vector<fb::Vec2> pts;
+    for (const Vec2& p : a.pts) pts.emplace_back(p.x, p.y);
+    const auto ring = fbb.CreateVectorOfStructs(pts);
+    areas.push_back(fb::CreateArea(fbb, ring, static_cast<fb::AreaKind>(a.kind)));
+  }
+  flatbuffers::Offset<flatbuffers::Vector<flatbuffers::Offset<fb::Area>>> areas_v = 0;
+  if (!areas.empty()) areas_v = fbb.CreateVector(areas);
+  const auto map = fb::CreateMap(fbb, lanes_vec, areas_v);
   std::vector<fb::EgoState> elog;
   for (const EgoState& e : sc.ego_log) elog.emplace_back(e.x, e.y, e.heading, e.v, e.a, e.steer);
   std::vector<flatbuffers::Offset<fb::Agent>> agents;
@@ -96,6 +105,16 @@ Scenario parse_scenario(const uint8_t* data, size_t size, const std::string& ori
     if (fl->successors())
       for (int32_t v : *fl->successors()) l.successors.push_back(v);
     out.map.add_lane(std::move(l));
+  }
+  if (s->map()->areas()) {
+    for (const fb::Area* a : *s->map()->areas()) {
+      if (!a->boundary() || a->boundary()->size() < 3) continue;
+      Area area;
+      area.kind = static_cast<uint8_t>(a->kind());
+      area.pts.reserve(a->boundary()->size());
+      for (const fb::Vec2* p : *a->boundary()) area.pts.push_back({p->x(), p->y()});
+      out.map.add_area(std::move(area));
+    }
   }
   out.map.finalize();
 

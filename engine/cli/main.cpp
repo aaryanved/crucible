@@ -49,6 +49,7 @@
 
 #include "crucible/flat_json.hpp"
 #include "crucible/process_endpoint.hpp"
+#include "crucible/ego_model.hpp"
 #include "crucible/scenario.hpp"
 #include "crucible/simulator.hpp"
 #include "crucible/trace.hpp"
@@ -270,9 +271,22 @@ int cmd_run(const Args& a) {
 
 int cmd_info(const Args& a) {
   const Scenario sc = load_scenario(a.get("scenario"));
-  std::printf("id=%s category=%s source=%s lanes=%zu agents=%zu duration=%.1fs ego_log=%zu\n", sc.id.c_str(),
-              sc.category.c_str(), sc.source.c_str(), sc.map.lanes().size(), sc.agents.size(),
-              static_cast<double>(sc.duration_us) * 1e-6, sc.ego_log.size());
+  std::printf("id=%s category=%s source=%s lanes=%zu areas=%zu agents=%zu signals=%zu duration=%.1fs ego_log=%zu\n",
+              sc.id.c_str(), sc.category.c_str(), sc.source.c_str(), sc.map.lanes().size(), sc.map.areas().size(),
+              sc.agents.size(), sc.signals.size(), static_cast<double>(sc.duration_us) * 1e-6, sc.ego_log.size());
+  // How much of the logged human drive the map calls drivable: a check on
+  // the map, not on any planner. A low number means the converter is
+  // missing ground the car actually used.
+  int64_t on = 0;
+  for (const EgoState& e : sc.ego_log) {
+    const Box b = ego_box(e, sc.ego_length, sc.ego_width, sc.ego_wheelbase);
+    double xs[4], ys[4];
+    box_corners(b, xs, ys);
+    bool all = true;
+    for (int i = 0; i < 4; ++i) all = all && sc.map.drivable(xs[i], ys[i]);
+    on += all ? 1 : 0;
+  }
+  std::printf("expert_on_drivable=%.3f\n", static_cast<double>(on) / static_cast<double>(sc.ego_log.size()));
   return 0;
 }
 

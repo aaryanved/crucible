@@ -87,3 +87,22 @@ TEST(LaneMap, NearestPrefersALaneOnTheRoute) {
   EXPECT_EQ(m.nearest_on_route(5.0, 0.0, 0.0, {}).lane, plain.lane);
   EXPECT_EQ(m.nearest_on_route(5.0, 0.0, 0.0, {99}).lane, plain.lane);
 }
+
+TEST(LaneMap, DrivableAreasCountAsDrivable) {
+  LaneMap m;
+  Lane l; l.id = 0; l.pts = {{0, 0}, {100, 0}}; l.width = 3.6;
+  m.add_lane(l);
+  Area park;  // a 20 x 20 m car park beside the lane, corner at (40, 10)
+  park.kind = 1;
+  park.pts = {{40, 10}, {60, 10}, {60, 30}, {40, 30}};
+  m.add_area(park);
+  m.finalize();
+
+  EXPECT_TRUE(m.drivable(50.0, 20.0)) << "inside the car park";
+  EXPECT_TRUE(m.drivable_exact(40.5, 10.5));
+  EXPECT_TRUE(m.drivable(50.0, 0.0)) << "still in the lane";
+  EXPECT_FALSE(m.drivable(50.0, 35.0)) << "past the car park";
+  EXPECT_FALSE(m.drivable(30.0, 20.0)) << "beside the car park";
+  // The area extends the map's bounds rather than being clipped away.
+  EXPECT_GE(m.max_y(), 30.0);
+}

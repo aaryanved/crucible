@@ -56,6 +56,7 @@ class TraceWriter {
 };
 
 std::string map_json(const LaneMap& map);
+std::string areas_json(const LaneMap& map);
 // zstd helpers.
 std::vector<uint8_t> zstd_compress(const std::vector<uint8_t>& raw, int level = 9);
 std::vector<uint8_t> zstd_decompress(const std::vector<uint8_t>& comp);

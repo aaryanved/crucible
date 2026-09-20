@@ -24,8 +24,19 @@ table Lane {
   successors: [int32];
 }
 
+// Drivable ground that is not a lane: car parks, pickup zones and the
+// interiors of junctions. The ego may be here without being off-road, but
+// nothing routes through it.
+enum AreaKind : ubyte { Generic = 0, Carpark = 1, Intersection = 2 }
+
+table Area {
+  boundary: [Vec2];   // closed ring, first point not repeated
+  kind: AreaKind = Generic;
+}
+
 table Map {
   lanes: [Lane];
+  areas: [Area];      // appended: older packs have none
 }
 
 struct AgentState {

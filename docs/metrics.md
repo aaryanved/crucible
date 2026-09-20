@@ -44,8 +44,10 @@ s bins, last bin = no conflict within the horizon), i.e. the full
 distribution.
 
 **Drivable-area violation.** A tick violates if any of the four footprint
-corners lies outside every lane corridor (points within half a lane width of
-a lane centreline segment, not beyond the lane's ends).
+corners lies outside all drivable ground: lane corridors (points within half
+a lane width of a lane centreline segment, not beyond the lane's ends) and
+the map's drivable polygons — car parks, pickup zones and junction interiors
+([ADR 0013](decisions/0013-drivable-ground-beyond-lanes.md)).
 `drivable_violation_fraction = violating ticks / N`.
 
 **Red-light violation.** A lane with a traffic signal (in nuPlan, a lane

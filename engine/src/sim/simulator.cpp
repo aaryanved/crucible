@@ -202,7 +202,7 @@ RunResult simulate(const Scenario& sc, PlannerEndpoint& planner, const SimConfig
       std::snprintf(buf, sizeof buf, "\",\"stop\":%.2f}", sc.signals[i].stop_s);
       meta += buf;
     }
-    meta += "],\"lanes\":" + map_json(sc.map) + "}";
+    meta += "],\"lanes\":" + map_json(sc.map) + ",\"areas\":" + areas_json(sc.map) + "}";
     trace = std::make_unique<TraceWriter>(sc, meta, n_ticks);
   }
 

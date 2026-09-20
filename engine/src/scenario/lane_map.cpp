@@ -23,6 +23,33 @@ void LaneMap::add_lane(Lane lane) {
   lanes_.push_back(std::move(lane));
 }
 
+void LaneMap::add_area(Area area) {
+  if (area.pts.size() < 3) return;
+  area.min_x = area.max_x = area.pts[0].x;
+  area.min_y = area.max_y = area.pts[0].y;
+  for (const Vec2& p : area.pts) {
+    area.min_x = dm::min(area.min_x, p.x); area.max_x = dm::max(area.max_x, p.x);
+    area.min_y = dm::min(area.min_y, p.y); area.max_y = dm::max(area.max_y, p.y);
+  }
+  areas_.push_back(std::move(area));
+}
+
+// Even-odd ray cast, in the horizontal direction from (x, y). Only IEEE
+// comparisons, one subtraction and one division per crossing candidate, so
+// the answer is the same on every platform.
+bool LaneMap::point_in_area(const Area& a, double x, double y) const {
+  if (x < a.min_x || x > a.max_x || y < a.min_y || y > a.max_y) return false;
+  bool in = false;
+  const size_t n = a.pts.size();
+  for (size_t i = 0, j = n - 1; i < n; j = i++) {
+    const Vec2& p = a.pts[i];
+    const Vec2& q = a.pts[j];
+    if ((p.y > y) == (q.y > y)) continue;
+    if (x < (q.x - p.x) * (y - p.y) / (q.y - p.y) + p.x) in = !in;
+  }
+  return in;
+}
+
 void LaneMap::finalize(double cell_size) {
   std::sort(lanes_.begin(), lanes_.end(), [](const Lane& a, const Lane& b) { return a.id < b.id; });
   int32_t max_id = 0;
@@ -39,6 +66,11 @@ void LaneMap::finalize(double cell_size) {
       min_x_ = dm::min(min_x_, p.x - m); max_x_ = dm::max(max_x_, p.x + m);
       min_y_ = dm::min(min_y_, p.y - m); max_y_ = dm::max(max_y_, p.y + m);
     }
+  }
+  for (const Area& a : areas_) {
+    if (first) { min_x_ = a.min_x; max_x_ = a.max_x; min_y_ = a.min_y; max_y_ = a.max_y; first = false; }
+    min_x_ = dm::min(min_x_, a.min_x); max_x_ = dm::max(max_x_, a.max_x);
+    min_y_ = dm::min(min_y_, a.min_y); max_y_ = dm::max(max_y_, a.max_y);
   }
   nx_ = static_cast<int32_t>((max_x_ - min_x_) / cell_) + 1;
   ny_ = static_cast<int32_t>((max_y_ - min_y_) / cell_) + 1;
@@ -69,6 +101,24 @@ void LaneMap::finalize(double cell_size) {
   cell_segs_.clear();
   cell_segs_.reserve(cell_start_.back());
   for (auto& v : tmp) cell_segs_.insert(cell_segs_.end(), v.begin(), v.end());
+
+  std::vector<std::vector<int32_t>> atmp(static_cast<size_t>(nx_) * static_cast<size_t>(ny_));
+  for (size_t ai = 0; ai < areas_.size(); ++ai) {
+    const Area& a = areas_[ai];
+    const int32_t cx0 = std::max(0, static_cast<int32_t>((a.min_x - min_x_) / cell_));
+    const int32_t cx1 = std::min(nx_ - 1, static_cast<int32_t>((a.max_x - min_x_) / cell_));
+    const int32_t cy0 = std::max(0, static_cast<int32_t>((a.min_y - min_y_) / cell_));
+    const int32_t cy1 = std::min(ny_ - 1, static_cast<int32_t>((a.max_y - min_y_) / cell_));
+    for (int32_t cy = cy0; cy <= cy1; ++cy)
+      for (int32_t cx = cx0; cx <= cx1; ++cx)
+        atmp[static_cast<size_t>(cy) * static_cast<size_t>(nx_) + static_cast<size_t>(cx)].push_back(
+            static_cast<int32_t>(ai));
+  }
+  area_start_.assign(atmp.size() + 1, 0);
+  for (size_t c = 0; c < atmp.size(); ++c) area_start_[c + 1] = area_start_[c] + static_cast<uint32_t>(atmp[c].size());
+  cell_areas_.clear();
+  cell_areas_.reserve(area_start_.back());
+  for (auto& v : atmp) cell_areas_.insert(cell_areas_.end(), v.begin(), v.end());
 
   rnx_ = static_cast<int32_t>((max_x_ - min_x_) / rcell_) + 1;
   rny_ = static_cast<int32_t>((max_y_ - min_y_) / rcell_) + 1;
@@ -260,6 +310,8 @@ bool LaneMap::drivable_exact(double x, double y) const {
     const SegRef& r = cell_segs_[k];
     if (in_segment_corridor(lanes_[static_cast<size_t>(r.lane_idx)], r.seg, x, y)) return true;
   }
+  for (uint32_t k = area_start_[c]; k < area_start_[c + 1]; ++k)
+    if (point_in_area(areas_[static_cast<size_t>(cell_areas_[k])], x, y)) return true;
   return false;
 }
 
