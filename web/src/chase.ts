@@ -271,6 +271,9 @@ export function drawChase(ctx: CanvasRenderingContext2D, W: number, H: number, d
     const pts = plan.p;
     const n = pts.length / 2;
     const hw = 0.95;
+    // The ribbon starts clear of the car: the first few metres sit under the
+    // bonnet, where they would read as paint on the roof.
+    const skip = (meta.ego_wheelbase + meta.ego_length) * 0.5 + 1.5;
     ctx.fillStyle = mode === 3 ? pal.stop : mode ? pal.warn : pal.plan;
     // A stale or fallback plan is drawn fainter: it is what the car is
     // still tracking, not what it would choose now.
@@ -278,13 +281,16 @@ export function drawChase(ctx: CanvasRenderingContext2D, W: number, H: number, d
     for (let i = 0; i + 1 < n; i++) {
       const x0 = pts[2 * i], y0 = pts[2 * i + 1], x1 = pts[2 * i + 2], y1 = pts[2 * i + 3];
       const len = Math.hypot(x1 - x0, y1 - y0);
-      if (len < 1e-3) continue;
+      if (len < 1e-3 || Math.hypot(x0 - ego.x, y0 - ego.y) < skip) continue;
       const nx = -(y1 - y0) / len * hw, ny = (x1 - x0) / len * hw;
       const p = new Path2D();
       const q = [[x0 + nx, y0 + ny], [x1 + nx, y1 + ny], [x1 - nx, y1 - ny], [x0 - nx, y0 - ny]]
         .map(([x, y]) => { toCam(c, x, y, 0.03, tmp); return tmp.slice(); });
       addPoly(c, p, q);
-      ctx.globalAlpha = peak * (1 - i / n) + 0.06;
+      // Fades in over its first few metres so it does not butt against the
+      // car, and out with distance.
+      const rise = Math.min(1, (Math.hypot(x0 - ego.x, y0 - ego.y) - skip) / 6);
+      ctx.globalAlpha = (peak * (1 - i / n) + 0.06) * rise;
       ctx.fill(p);
     }
     ctx.globalAlpha = 1;
@@ -319,8 +325,24 @@ export function drawChase(ctx: CanvasRenderingContext2D, W: number, H: number, d
     const gx = gp.x + Math.cos(gp.h) * wb / 2, gy = gp.y + Math.sin(gp.h) * wb / 2;
     const d = dist(gx, gy);
     if (d > NEAR + 1) solids.push({ d, draw: () => {
-      ctx.globalAlpha = 0.28;
-      prism(ctx, c, gx, gy, gp.h, meta.ego_length, meta.ego_width, 0.2, 1.45, pal.ego, 0.2, pal.ink3);
+      ctx.globalAlpha = 0.14;
+      prism(ctx, c, gx, gy, gp.h, meta.ego_length, meta.ego_width, 0.2, 1.45, pal.ego, 0.2, null);
+      ctx.globalAlpha = 0.55;
+      // Its outline on the ground, so the two cars can be told apart where
+      // they overlap.
+      const ring = new Path2D();
+      const box = [[1, 1], [1, -1], [-1, -1], [-1, 1]].map(([a, b]) => {
+        const hl = meta.ego_length / 2 * a, hwid = meta.ego_width / 2 * b;
+        const ch2 = Math.cos(gp.h), sh2 = Math.sin(gp.h);
+        toCam(c, gx + hl * ch2 - hwid * sh2, gy + hl * sh2 + hwid * ch2, 0.04, tmp);
+        return tmp.slice();
+      });
+      addPoly(c, ring, box);
+      ctx.strokeStyle = pal.ink3;
+      ctx.lineWidth = 1.5 * dpr;
+      ctx.setLineDash([6 * dpr, 4 * dpr]);
+      ctx.stroke(ring);
+      ctx.setLineDash([]);
       ctx.globalAlpha = 1;
     } });
   }
@@ -341,9 +363,9 @@ export function drawChase(ctx: CanvasRenderingContext2D, W: number, H: number, d
       ctx.globalAlpha = 1;
     }
     const body = collided ? pal.stop : pal.ego;
-    prism(ctx, c, ecx, ecy, ego.h, meta.ego_length, meta.ego_width, 0.2, 0.95, body, 0.4, null);
-    prism(ctx, c, ecx - Math.cos(ego.h) * 0.35, ecy - Math.sin(ego.h) * 0.35, ego.h, meta.ego_length * 0.52,
-          meta.ego_width * 0.84, 0.95, 1.42, pal.glass, 0.2, null, body);
+    prism(ctx, c, ecx, ecy, ego.h, meta.ego_length, meta.ego_width, 0.22, 0.82, body, 0.4, null);
+    prism(ctx, c, ecx - Math.cos(ego.h) * 0.45, ecy - Math.sin(ego.h) * 0.45, ego.h, meta.ego_length * 0.46,
+          meta.ego_width * 0.8, 0.82, 1.28, pal.glass, 0.2, null, body);
   } });
   solids.sort((a, b) => b.d - a.d);
   for (const s of solids) s.draw();
